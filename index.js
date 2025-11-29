@@ -18,7 +18,11 @@ const server = createServer(app);
 // ✅ Enable CORS for Next.js frontend
 app.use(
   cors({
-    origin: ["http://localhost:3000", "http://127.0.0.1:3000"], // allow dev server
+    origin: [
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+      "https://bestours-next-js-git-main-bestours-projects.vercel.app/",
+    ], // allow dev server
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
     credentials: true, // if you send cookies or auth headers
