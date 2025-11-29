@@ -44,6 +44,7 @@
     "nodemailer": "^6.9.7",
     "onesignal-node": "^3.4.0",
     "path": "^0.12.7",
-    "redis": "^5.9.0"
+    "redis": "^5.9.0",
+    "serverless-http": "^4.0.0"
   }
 }
