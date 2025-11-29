@@ -1,7 +1,7 @@
 import User from "../model/auth/user.model.js";
 import Jwt from "jsonwebtoken";
 import { checkPassword, encryptPassword } from "../services/MiscServices.js";
-import redis from "../config/redis.js";
+// import redis from "../config/redis.js";
 import { Offer } from "../model/auth/offer.model.js";
 import mongoose from "mongoose";
 import Package from "../model/auth/package.model.js";
@@ -43,7 +43,7 @@ export const signUp = async (req, res) => {
     });
 
     const savedUser = await newUser.save();
-    await redis.del("users_list");
+    // await redis.del("users_list");
 
     return res.status(201).json({
       success: true,
@@ -114,12 +114,12 @@ export const login = async (req, res) => {
 export const getAllUsers = async (req, res) => {
   try {
     // 1️⃣ Check Redis cache
-    const cachedUsers = await redis.get("users_list");
+    // const cachedUsers = await redis.get("users_list");
 
-    if (cachedUsers) {
-      console.log("📦 Returning from Redis Cache");
-      return res.status(200).json(JSON.parse(cachedUsers));
-    }
+    // if (cachedUsers) {
+    //   console.log("📦 Returning from Redis Cache");
+    //   return res.status(200).json(JSON.parse(cachedUsers));
+    // }
 
     // 2️⃣ Fetch from MongoDB
     const users = await User.find({}).select(
@@ -127,7 +127,7 @@ export const getAllUsers = async (req, res) => {
     );
 
     // 3️⃣ Store in Redis for 10 minutes
-    await redis.setEx("users_list", 600, JSON.stringify(users));
+    // await redis.set("users_list", JSON.stringify(users));
 
     console.log("🗄️ Returning from MongoDB & caching");
 
@@ -143,18 +143,18 @@ export const getUserProfile = async (req, res) => {
 
   try {
     // Redis key for this user
-    const cacheKey = `user_profile_${user_id}`;
+    // const cacheKey = `user_profile_${user_id}`;
 
     // 1️⃣ Check Cache
-    const cachedData = await redis.get(cacheKey);
-    if (cachedData) {
-      console.log("📦 User profile served from Redis");
-      return res.status(200).json({
-        status: 200,
-        success: true,
-        data: JSON.parse(cachedData),
-      });
-    }
+    // const cachedData = await redis.get(cacheKey);
+    // if (cachedData) {
+    //   console.log("📦 User profile served from Redis");
+    //   return res.status(200).json({
+    //     status: 200,
+    //     success: true,
+    //     data: JSON.parse(cachedData),
+    //   });
+    // }
 
     // 2️⃣ DB Fetch
     const projection = {
@@ -173,7 +173,7 @@ export const getUserProfile = async (req, res) => {
     }
 
     // 3️⃣ Store in Cache for 10 minutes (600 seconds)
-    await redis.setEx(cacheKey, 600, JSON.stringify(userData));
+    // await redis.setEx(cacheKey, 600, JSON.stringify(userData));
 
     console.log("🗄️ User profile fetched from MongoDB & cached");
 
@@ -200,7 +200,7 @@ export const deleteUser = async (req, res) => {
     }
 
     await User.findByIdAndDelete(id);
-    await redis.del("users_list");
+    // await redis.del("users_list");
 
     res.status(200).json({
       success: true,
@@ -236,8 +236,8 @@ export const updateUserProfile = async (req, res) => {
         select: "_id name phone email isAdmin",
       }
     );
-    await redis.del("users_list");
-    await redis.del(`user_profile_${user_id}`);
+    // await redis.del("users_list");
+    // await redis.del(`user_profile_${user_id}`);
     if (!updatedUser) {
       return res.status(404).json({ message: "User not found" });
     }

@@ -23,6 +23,7 @@
     "nodemon": "^2.0.22"
   },
   "dependencies": {
+    "@upstash/redis": "^1.35.7",
     "apollo-server-express": "^3.10.0",
     "bcrypt": "^5.0.1",
     "body-parser": "^1.20.0",
