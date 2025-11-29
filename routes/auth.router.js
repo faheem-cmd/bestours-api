@@ -1,0 +1,74 @@
+import bodyParser from "body-parser";
+import express from "express";
+import session from "express-session";
+import multer from "multer";
+import path from "path";
+
+import {
+  createPackage,
+  deleteUser,
+  getAllUsers,
+  getUserOffer,
+  getUserProfile,
+  login,
+  signUp,
+  updateUserOffer,
+  updateUserProfile,
+} from "../controllers/authController.js";
+import { accessToken } from "../middlewares/authMiddleWare.js";
+
+var authRouter = express();
+authRouter.use(bodyParser.json());
+authRouter.use(express.static("/uploads"));
+
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    cb(null, "./uploads");
+  },
+  filename: function (req, file, cb) {
+    cb(
+      null,
+      file.fieldname + "-" + Date.now() + path.extname(file.originalname)
+    );
+  },
+});
+
+authRouter.use(
+  session({
+    secret: process.env.ACCESS_KEY,
+    resave: false,
+    saveUninitialized: true,
+    cookie: { secure: false }, // set to true if using HTTPS
+  })
+);
+
+const upload = multer({ storage: storage });
+
+authRouter.post("/signUp", signUp);
+authRouter.post("/login", login);
+authRouter.get("/users", getAllUsers);
+authRouter.get("/profile", accessToken, getUserProfile);
+authRouter.delete("/users/:id", deleteUser);
+authRouter.put("/user/profile", accessToken, updateUserProfile);
+authRouter.post("/offer", updateUserOffer);
+authRouter.get("/offer/:userId", getUserOffer);
+authRouter.post("/create-package", createPackage);
+
+// authRouter.get("/all-users", accessToken, getAllUsers);
+// authRouter.get("/profile", accessToken, getUserProfile);
+// authRouter.post("/refresh", refreshToken);
+// authRouter.patch("/update", updatePassword);
+// authRouter.post("/create", create);
+// authRouter.get("/get", get);
+// authRouter.patch("/update/:id", update);
+// authRouter.patch("/remo/:id", remove);
+// authRouter.delete("/table/:id", table);
+// authRouter.get("/get/:id", getById);
+// authRouter.patch("/assign/:id", assign);
+
+// authRouter.post("/send-request/", accessToken, sendRequest);
+// authRouter.get("/get-request/", accessToken, getFriendRequest);
+// authRouter.patch("/accept/", accessToken, acceptRequest);
+// authRouter.get("/mutual/", accessToken, getMutualFriends);
+
+export default authRouter;

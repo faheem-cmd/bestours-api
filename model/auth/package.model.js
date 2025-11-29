@@ -1,0 +1,72 @@
+import mongoose from "mongoose";
+
+const PackageSchema = new mongoose.Schema(
+  {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+
+    destination: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
+    duration: {
+      type: String,
+      required: true,
+    },
+
+    hotels: {
+      type: String,
+    },
+
+    numberOfMembers: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
+
+    packageAmount: {
+      type: Number,
+      required: true,
+    },
+
+    advanceAmount: {
+      type: Number,
+      default: 0,
+    },
+
+    balanceAmount: {
+      type: Number,
+      default: 0,
+      //   default: function () {
+      //     return this.packageAmount - this.advanceAmount;
+      //   },
+    },
+
+    balanceCutoffDate: {
+      type: Date,
+    },
+
+    travelStartDate: {
+      type: Date,
+      required: true,
+    },
+    travelEndDate: {
+      type: Date,
+      required: true,
+    },
+
+    specialNote: {
+      type: String,
+      default: "",
+    },
+  },
+  { timestamps: true }
+);
+
+const Package = mongoose.model("Package", PackageSchema);
+export default Package;
