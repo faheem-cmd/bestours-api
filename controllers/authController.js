@@ -64,6 +64,36 @@ export const signUp = async (req, res) => {
   const { name, email, phone, password, isAdmin, card_number } = req.body;
 
   try {
+    const encryptedPassword = await encryptPassword(password);
+
+    const existingUser = await User.findOne({
+      $or: [{ phone }, { email }],
+    });
+
+    if (existingUser) {
+      return res.status(400).json({
+        success: false,
+        message: `User with this ${
+          existingUser.email === email ? "email" : "phone"
+        } already registered.`,
+      });
+    }
+
+    const newUser = new User({
+      name,
+      email,
+      phone,
+      card_number,
+      password: encryptedPassword,
+      isAdmin: isAdmin || false,
+      isActive: true,
+    });
+
+    const savedUser = await newUser.save();
+
+    // =====================
+    // ✉ SEND EMAIL (NORMAL)
+    // =====================
     const transporter = nodemailer.createTransport({
       host: "smtp.gmail.com",
       port: 587,
@@ -72,92 +102,21 @@ export const signUp = async (req, res) => {
         user: process.env.EMAIL_USER,
         pass: process.env.EMAIL_PASS,
       },
-      connectionTimeout: 10000,
     });
-    const htmlTemplate = `
-  <!-- Force light theme / stop dark mode inversion -->
-  <meta name="color-scheme" content="light" />
-  <meta name="supported-color-schemes" content="light" />
 
-  <div style="background: #3B82F6; padding: 20px; font-family: 'Segoe UI', Arial, sans-serif; color-scheme: light;">
+    await transporter.sendMail({
+      from: `"Welcome to Bestours" <${process.env.EMAIL_USER}>`,
+      to: email,
+      subject: "Welcome to Bestour Planners 🎉",
+      html: htmlTemplate(name, email, password),
+    });
 
-    <div style="max-width: 520px; margin: auto; background: #ffffff; color: #000000; border-radius: 14px; padding: 28px; box-shadow: 0 6px 20px rgba(0,0,0,0.12);">
-
-      <!-- Logo -->
-      <div style="text-align: center; margin-bottom: 25px;">
-        <img 
-          src="https://img1.wsimg.com/isteam/ip/bea11793-9b5c-4765-b880-30d219d9b9ea/main%20logo-c7c120f.png/:/rs=w:640,h:194,cg=true,m/cr=w:640,h:194/qt=q:95"
-          alt="Bestours Planners Logo"
-          style="max-width: 180px; height: auto;"
-        />
-      </div>
-
-      <h2 style="color: #000000; font-size: 18px; margin-bottom: 10px;">
-        Hi ${name},
-      </h2>
-
-      <p style="font-size: 14px; line-height: 1.6; color:#000000;">
-        Welcome to <strong>Bestours family</strong>! Your Bestaro account has been created successfully.
-      </p>
-
-      <p style="font-size: 14px; margin-bottom: 12px; color:#000000;">
-        You can login using:
-      </p>
-
-      <div style="background: #f3f4f6; padding: 14px; border-radius: 10px; font-size: 14px; line-height: 1.5; color:#000000;">
-        <p style="margin: 0;"><strong>Email:</strong> ${email}</p>
-        <p style="margin-top: 4px;"><strong>Password:</strong> ${password}</p>
-      </div>
-
-      <p style="font-size: 13px; margin-top: 15px; line-height: 1.5; color:#000000;">
-        If you did not request this account, please contact support immediately.
-      </p>
-
-      <div style="margin-top: 25px; text-align: center;">
-        <a href="http://localhost:3000/" style="
-          background: #3b82f6;
-          color: #ffffff;
-          text-decoration: none;
-          padding: 10px 22px;
-          border-radius: 8px;
-          font-size: 14px;
-          font-weight: 600;
-          display: inline-block;
-        ">
-          Login Now
-        </a>
-      </div>
-
-      <p style="margin-top: 22px; font-size: 12px; text-align: center; color:#000000;">
-        Best Regards,<br/>
-        <strong>Team Bestours</strong>
-      </p>
-
-    </div>
-
-    <!-- Contact Info -->
-    <p style="text-align: center; margin-top: 12px; font-size: 12px; color: #ffffff;">
-      📞 Contact: <strong>+91 9778392081</strong>
-    </p>
-
-    <p style="text-align: center; margin-top: 6px; font-size: 11px; color: #ffffff;">
-      © ${new Date().getFullYear()} Team Bestours. All rights reserved.
-    </p>
-
-  </div>
-`;
-
-    // 🔥 Fire & Forget (does not block response)
-    transporter
-      .sendMail({
-        from: `"Welcome to Bestours" <${process.env.EMAIL_USER}>`,
-        to: email,
-        subject: "Welcome to Bestour Planners 🎉",
-        html: htmlTemplate,
-      })
-      .catch((err) => {
-        console.error("Email sending failed:", err.message);
-      });
+    // 🟢 SEND RESPONSE ONLY AFTER EMAIL SUCCESS
+    return res.status(201).json({
+      success: true,
+      message: "User registered successfully & email sent",
+      data: savedUser,
+    });
   } catch (error) {
     return res.status(500).json({
       success: false,
