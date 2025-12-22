@@ -64,47 +64,6 @@ export const signUp = async (req, res) => {
   const { name, email, phone, password, isAdmin, card_number } = req.body;
 
   try {
-    const encryptedPassword = await encryptPassword(password);
-
-    const existingUser = await User.findOne({
-      $or: [{ phone }, { email }],
-    });
-
-    if (existingUser) {
-      return res.status(400).json({
-        success: false,
-        message: `User with this ${
-          existingUser.email === email
-            ? "email"
-            : existingUser.phone
-            ? "phone"
-            : "card number"
-        } already registered.`,
-      });
-    }
-
-    const newUser = new User({
-      name,
-      email,
-      phone,
-      card_number,
-      password: encryptedPassword,
-      isAdmin: isAdmin || false,
-      isActive: true,
-    });
-
-    const savedUser = await newUser.save();
-
-    // 🟢 Send Success Response IMMEDIATELY
-    res.status(201).json({
-      success: true,
-      message: "User registered successfully",
-      data: savedUser,
-    });
-
-    // =====================
-    // ✉ SEND EMAIL IN BACKGROUND
-    // =====================
     const transporter = nodemailer.createTransport({
       host: "smtp.gmail.com",
       port: 587,
@@ -932,14 +891,13 @@ export const sendForgotOtp = async (req, res) => {
     });
 
     const transporter = nodemailer.createTransport({
-      host: "smtp.gmail.com",
+      host: "smtp.sendgrid.net",
       port: 587,
       secure: false,
       auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
+        user: "apikey", // literally the word "apikey"
+        pass: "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", // your SendGrid API key
       },
-      connectionTimeout: 10000,
     });
 
     await transporter.sendMail({
