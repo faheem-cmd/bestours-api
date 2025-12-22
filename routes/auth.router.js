@@ -6,14 +6,22 @@ import path from "path";
 
 import {
   createPackage,
+  deletePackage,
   deleteUser,
   getAllUsers,
   getUserOffer,
+  getUserPackage,
+  getUserPackagesAndOffer,
   getUserProfile,
   login,
+  resetPassword,
+  sendContactMail,
+  sendForgotOtp,
   signUp,
+  updatePackage,
   updateUserOffer,
   updateUserProfile,
+  verifyForgotOtp,
 } from "../controllers/authController.js";
 import { accessToken } from "../middlewares/authMiddleWare.js";
 
@@ -53,6 +61,14 @@ authRouter.put("/user/profile", accessToken, updateUserProfile);
 authRouter.post("/offer", updateUserOffer);
 authRouter.get("/offer/:userId", getUserOffer);
 authRouter.post("/create-package", createPackage);
+authRouter.get("/package/:userId", getUserPackage);
+authRouter.put("/update-package", updatePackage);
+authRouter.delete("/delete-package/:id", deletePackage);
+authRouter.get("/user-package", accessToken, getUserPackagesAndOffer);
+authRouter.post("/send-mail", sendContactMail);
+authRouter.post("/send-otp", sendForgotOtp);
+authRouter.post("/verify-otp", verifyForgotOtp);
+authRouter.post("/reset-password", resetPassword);
 
 // authRouter.get("/all-users", accessToken, getAllUsers);
 // authRouter.get("/profile", accessToken, getUserProfile);

@@ -8,7 +8,7 @@ export const accessToken = async (req, res, next) => {
   let token = authHeader && authHeader.split(" ")[1]; //Access token
   var filter;
   await Jwt.verify(token, process.env.ACCESS_KEY, (err, access) => {
-    filter = { _id: access?.user_id };
+    filter = { _id: access?.userId };
 
     User.findOne(filter).then((result) => {
       const user = result;

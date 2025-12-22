@@ -5,17 +5,69 @@ import { checkPassword, encryptPassword } from "../services/MiscServices.js";
 import { Offer } from "../model/auth/offer.model.js";
 import mongoose from "mongoose";
 import Package from "../model/auth/package.model.js";
+import nodemailer from "nodemailer";
+import Otp from "../model/auth/otp.model.js";
+
+// export const signUp = async (req, res) => {
+//   const { name, email, phone, password, isAdmin, card_number } = req.body;
+
+//   try {
+//     // Encrypt password
+//     const encryptedPassword = await encryptPassword(password);
+
+//     // Check if user already exists by phone or email
+//     const existingUser = await User.findOne({
+//       $or: [{ phone }, { email }],
+//     });
+
+//     if (existingUser) {
+//       return res.status(400).json({
+//         success: false,
+//         message: `User with this ${
+//           existingUser.email === email
+//             ? "email"
+//             : existingUser.phone
+//             ? "phone"
+//             : "card number"
+//         } already registered.`,
+//       });
+//     }
+
+//     // Create new user (no image field here)
+//     const newUser = new User({
+//       name,
+//       email,
+//       phone,
+//       card_number,
+//       password: encryptedPassword,
+//       isAdmin: isAdmin || false,
+//       isActive: true,
+//     });
+
+//     const savedUser = await newUser.save();
+//     // await redis.del("users_list");
+
+//     return res.status(201).json({
+//       success: true,
+//       message: "User registered successfully",
+//       data: savedUser,
+//     });
+//   } catch (error) {
+//     return res.status(500).json({
+//       success: false,
+//       message: error.message || "Something went wrong during registration",
+//     });
+//   }
+// };
 
 export const signUp = async (req, res) => {
   const { name, email, phone, password, isAdmin, card_number } = req.body;
 
   try {
-    // Encrypt password
     const encryptedPassword = await encryptPassword(password);
 
-    // Check if user already exists by phone or email
     const existingUser = await User.findOne({
-      $or: [{ phone }, { email }, { card_number }],
+      $or: [{ phone }, { email }],
     });
 
     if (existingUser) {
@@ -31,7 +83,6 @@ export const signUp = async (req, res) => {
       });
     }
 
-    // Create new user (no image field here)
     const newUser = new User({
       name,
       email,
@@ -43,17 +94,112 @@ export const signUp = async (req, res) => {
     });
 
     const savedUser = await newUser.save();
-    // await redis.del("users_list");
 
-    return res.status(201).json({
+    // 🟢 Send Success Response IMMEDIATELY
+    res.status(201).json({
       success: true,
       message: "User registered successfully",
       data: savedUser,
     });
+
+    // =====================
+    // ✉ SEND EMAIL IN BACKGROUND
+    // =====================
+    const transporter = nodemailer.createTransport({
+      service: "gmail",
+      auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASS,
+      },
+    });
+    const htmlTemplate = `
+  <!-- Force light theme / stop dark mode inversion -->
+  <meta name="color-scheme" content="light" />
+  <meta name="supported-color-schemes" content="light" />
+
+  <div style="background: #3B82F6; padding: 20px; font-family: 'Segoe UI', Arial, sans-serif; color-scheme: light;">
+
+    <div style="max-width: 520px; margin: auto; background: #ffffff; color: #000000; border-radius: 14px; padding: 28px; box-shadow: 0 6px 20px rgba(0,0,0,0.12);">
+
+      <!-- Logo -->
+      <div style="text-align: center; margin-bottom: 25px;">
+        <img 
+          src="https://img1.wsimg.com/isteam/ip/bea11793-9b5c-4765-b880-30d219d9b9ea/main%20logo-c7c120f.png/:/rs=w:640,h:194,cg=true,m/cr=w:640,h:194/qt=q:95"
+          alt="Bestours Planners Logo"
+          style="max-width: 180px; height: auto;"
+        />
+      </div>
+
+      <h2 style="color: #000000; font-size: 18px; margin-bottom: 10px;">
+        Hi ${name},
+      </h2>
+
+      <p style="font-size: 14px; line-height: 1.6; color:#000000;">
+        Welcome to <strong>Bestours family</strong>! Your Bestaro account has been created successfully.
+      </p>
+
+      <p style="font-size: 14px; margin-bottom: 12px; color:#000000;">
+        You can login using:
+      </p>
+
+      <div style="background: #f3f4f6; padding: 14px; border-radius: 10px; font-size: 14px; line-height: 1.5; color:#000000;">
+        <p style="margin: 0;"><strong>Email:</strong> ${email}</p>
+        <p style="margin-top: 4px;"><strong>Password:</strong> ${password}</p>
+      </div>
+
+      <p style="font-size: 13px; margin-top: 15px; line-height: 1.5; color:#000000;">
+        If you did not request this account, please contact support immediately.
+      </p>
+
+      <div style="margin-top: 25px; text-align: center;">
+        <a href="http://localhost:3000/" style="
+          background: #3b82f6;
+          color: #ffffff;
+          text-decoration: none;
+          padding: 10px 22px;
+          border-radius: 8px;
+          font-size: 14px;
+          font-weight: 600;
+          display: inline-block;
+        ">
+          Login Now
+        </a>
+      </div>
+
+      <p style="margin-top: 22px; font-size: 12px; text-align: center; color:#000000;">
+        Best Regards,<br/>
+        <strong>Team Bestours</strong>
+      </p>
+
+    </div>
+
+    <!-- Contact Info -->
+    <p style="text-align: center; margin-top: 12px; font-size: 12px; color: #ffffff;">
+      📞 Contact: <strong>+91 9778392081</strong>
+    </p>
+
+    <p style="text-align: center; margin-top: 6px; font-size: 11px; color: #ffffff;">
+      © ${new Date().getFullYear()} Team Bestours. All rights reserved.
+    </p>
+
+  </div>
+`;
+
+    // 🔥 Fire & Forget (does not block response)
+    transporter
+      .sendMail({
+        from: `"Welcome to Bestours" <${process.env.EMAIL_USER}>`,
+        to: email,
+        subject: "Welcome to Bestour Planners 🎉",
+        html: htmlTemplate,
+      })
+      .catch((err) => {
+        console.error("Email sending failed:", err.message);
+      });
   } catch (error) {
     return res.status(500).json({
       success: false,
-      message: error.message || "Something went wrong during registration",
+      message: error.message || "Something went wrong",
     });
   }
 };
@@ -72,6 +218,7 @@ export const login = async (req, res) => {
     }
 
     // Check password
+    console.log(password, user.password);
     const isValid = await checkPassword(password, user.password);
     if (!isValid) {
       return res.status(404).json({
@@ -81,7 +228,7 @@ export const login = async (req, res) => {
     }
 
     // Payload for JWT
-    const payload = { user_id: user._id };
+    const payload = { userId: user._id };
 
     // Generate tokens (without expiry)
     const accessToken = Jwt.sign(payload, process.env.ACCESS_KEY);
@@ -113,25 +260,29 @@ export const login = async (req, res) => {
 
 export const getAllUsers = async (req, res) => {
   try {
-    // 1️⃣ Check Redis cache
-    // const cachedUsers = await redis.get("users_list");
+    // Get sum of all TAC in all packages
+    const tacResult = await Package.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalTac: { $sum: "$tac" },
+        },
+      },
+    ]);
 
-    // if (cachedUsers) {
-    //   console.log("📦 Returning from Redis Cache");
-    //   return res.status(200).json(JSON.parse(cachedUsers));
-    // }
+    const totalTac = tacResult[0]?.totalTac || 0;
 
-    // 2️⃣ Fetch from MongoDB
+    // Get all users (without passwords)
     const users = await User.find({}).select(
       "-password -access_token -refresh_token"
     );
 
-    // 3️⃣ Store in Redis for 10 minutes
-    // await redis.set("users_list", JSON.stringify(users));
+    console.log("🗄️ Returning users + total TAC");
 
-    console.log("🗄️ Returning from MongoDB & caching");
-
-    res.status(200).json(users);
+    res.status(200).json({
+      totalTac, // <-- global sum of TAC
+      users,
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Server error" });
@@ -139,11 +290,11 @@ export const getAllUsers = async (req, res) => {
 };
 
 export const getUserProfile = async (req, res) => {
-  const user_id = req.user.user_id;
+  const userId = req.user.userId;
 
   try {
     // Redis key for this user
-    // const cacheKey = `user_profile_${user_id}`;
+    // const cacheKey = `user_profile_${userId}`;
 
     // 1️⃣ Check Cache
     // const cachedData = await redis.get(cacheKey);
@@ -166,7 +317,8 @@ export const getUserProfile = async (req, res) => {
       card_number: 1,
     };
 
-    const userData = await User.findById(user_id, projection);
+    const userData = await User.findById(userId, projection);
+    console.log(userData, "USSS");
 
     if (!userData) {
       return res.status(404).json({ message: "User not found" });
@@ -215,7 +367,7 @@ export const deleteUser = async (req, res) => {
 
 export const updateUserProfile = async (req, res) => {
   try {
-    const user_id = req.user.user_id;
+    const userId = req.user.userId;
 
     const { name, phone, email, id, isAdmin, card_number } = req.body;
 
@@ -237,7 +389,7 @@ export const updateUserProfile = async (req, res) => {
       }
     );
     // await redis.del("users_list");
-    // await redis.del(`user_profile_${user_id}`);
+    // await redis.del(`user_profile_${userId}`);
     if (!updatedUser) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -257,17 +409,43 @@ export const updateUserProfile = async (req, res) => {
   }
 };
 
+export const migrateOfferuserId = async (req, res) => {
+  try {
+    const result = await Offer.updateMany(
+      { userId: { $exists: true } }, // only old documents
+      [
+        {
+          $set: { userId: "$userId" }, // copy value
+        },
+        {
+          $unset: "userId", // remove old field
+        },
+      ]
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Migration completed",
+      result,
+    });
+  } catch (err) {
+    console.error("Migration error:", err);
+    return res
+      .status(500)
+      .json({ success: false, message: "Migration failed" });
+  }
+};
 // add percentage and amount wallet section - add  sum of total rtevanue by indiisdual customer
 
 export const updateUserOffer = async (req, res) => {
   try {
-    // const userId = req.user.user_id; // from auth middleware
+    // const userId = req.user.userId; // from auth middleware
     const { userId, offerPercentage, addAmountToWallet } = req.body;
 
     const updated = await Offer.findOneAndUpdate(
-      { user_id: userId }, // FIND by user
+      { userId: userId }, // FIND by user
       {
-        user_id: userId,
+        userId: userId,
         offerPercentage,
         addAmountToWallet,
       },
@@ -300,13 +478,13 @@ export const getUserOffer = async (req, res) => {
     }
 
     const result = await Offer.aggregate([
-      { $match: { user_id: new mongoose.Types.ObjectId(userId) } },
+      { $match: { userId: new mongoose.Types.ObjectId(userId) } },
 
       // Join user data
       {
         $lookup: {
           from: "users",
-          localField: "user_id",
+          localField: "userId",
           foreignField: "_id",
           as: "user",
         },
@@ -317,7 +495,7 @@ export const getUserOffer = async (req, res) => {
       {
         $lookup: {
           from: "packages",
-          localField: "user_id",
+          localField: "userId",
           foreignField: "userId",
           as: "packages",
         },
@@ -331,7 +509,7 @@ export const getUserOffer = async (req, res) => {
             $sum: {
               $map: {
                 input: "$packages",
-                in: { $toDouble: "$$this.packageAmount" }, // convert if stored as string
+                in: { $toDouble: "$$this.tac" }, // convert if stored as string
               },
             },
           },
@@ -347,7 +525,7 @@ export const getUserOffer = async (req, res) => {
             card_number: "$user.card_number",
           },
           offer: {
-            user_id: "$user_id",
+            userId: "$userId",
             offerPercentage: { $ifNull: ["$offerPercentage", 0] },
             addAmountToWallet: { $ifNull: ["$addAmountToWallet", 0] },
           },
@@ -363,7 +541,7 @@ export const getUserOffer = async (req, res) => {
         data: {
           user: {},
           offer: {
-            user_id: userId,
+            userId: userId,
             offerPercentage: 0,
             addAmountToWallet: 0,
           },
@@ -399,12 +577,12 @@ export const getUserOffer = async (req, res) => {
 //     }
 
 //     // Fetch user offer
-//     let offer = await Offer.findOne({ user_id: userId });
+//     let offer = await Offer.findOne({ userId: userId });
 
 //     // If not found → send default structure
 //     if (!offer) {
 //       offer = {
-//         user_id: userId,
+//         userId: userId,
 //         offerPercentage: 0,
 //         addAmountToWallet: 0,
 //       };
@@ -432,6 +610,7 @@ export const createPackage = async (req, res) => {
       hotels,
       numberOfMembers,
       packageAmount,
+      tac,
       advanceAmount,
       balanceCutoffDate,
       travelStartDate,
@@ -446,6 +625,7 @@ export const createPackage = async (req, res) => {
       !duration ||
       !numberOfMembers ||
       !packageAmount ||
+      !tac ||
       !travelStartDate
     ) {
       return res.status(400).json({
@@ -462,11 +642,13 @@ export const createPackage = async (req, res) => {
       numberOfMembers: Number(numberOfMembers),
       packageAmount: Number(packageAmount),
       advanceAmount: Number(advanceAmount),
+      tac: Number(tac),
       balanceCutoffDate,
       travelStartDate,
       travelEndDate,
       specialNote,
       balanceAmount,
+      tac,
     });
 
     res.status(201).json({
@@ -483,12 +665,39 @@ export const createPackage = async (req, res) => {
     });
   }
 };
+export const getUserPackage = async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    // Validate User ID
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid or missing userId",
+      });
+    }
+
+    // Fetch packages for the user
+    const result = await Package.find({ userId: userId });
+
+    return res.status(200).json({
+      success: true,
+      data: result || [],
+    });
+  } catch (error) {
+    console.error("getUserPackage error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
+  }
+};
 
 // UPDATE Package
 export const updatePackage = async (req, res) => {
   try {
     const updated = await Package.findOneAndUpdate(
-      { _id: req.params.id, userId: req.userId }, // ensure user owns it
+      { _id: req?.body?.id, userId: req.body?.userId }, // ensure user owns it
       req.body,
       { new: true }
     );
@@ -501,18 +710,367 @@ export const updatePackage = async (req, res) => {
   }
 };
 
-// DELETE Package
 export const deletePackage = async (req, res) => {
+  console.log(req.params, "DEEL");
   try {
-    const deleted = await Package.findOneAndDelete({
-      _id: req.params.id,
-      userId: req.userId,
+    const { id } = req.params;
+
+    // Validate ID
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid or missing package ID",
+      });
+    }
+
+    const deleted = await Package.findByIdAndDelete(id);
+
+    if (!deleted) {
+      return res.status(404).json({
+        success: false,
+        message: "Package not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Package deleted successfully",
+    });
+  } catch (err) {
+    console.error("deletePackage error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Server Error",
+    });
+  }
+};
+
+export const getUserPackagesAndOffer = async (req, res) => {
+  try {
+    const userId = new mongoose.Types.ObjectId(req.user.userId);
+
+    const result = await Offer.aggregate([
+      {
+        $match: { userId },
+      },
+      {
+        $lookup: {
+          from: "packages",
+          let: { uid: "$userId" },
+          pipeline: [
+            { $match: { $expr: { $eq: ["$userId", "$$uid"] } } },
+            { $sort: { createdAt: -1 } },
+          ],
+          as: "packages",
+        },
+      },
+      {
+        $addFields: {
+          packageCount: { $size: "$packages" },
+        },
+      },
+      {
+        $project: {
+          _id: 1,
+          userId: 1,
+          offerPercentage: 1,
+          addAmountToWallet: 1,
+          packages: 1,
+          packageCount: 1,
+        },
+      },
+    ]);
+
+    // 🟦 No offer exists → return default offer + packages + count
+    if (!result || result.length === 0) {
+      const packages = await Package.find({ userId }).sort({ createdAt: -1 });
+
+      return res.status(200).json({
+        userId,
+        offerPercentage: 0,
+        addAmountToWallet: 0,
+        packages: packages,
+        packageCount: packages.length,
+      });
+    }
+
+    // 🟧 Offer exists
+    return res.status(200).json(result[0]);
+  } catch (error) {
+    console.error("Error fetching user data:", error);
+    res.status(500).json({ error: "Server error" });
+  }
+};
+
+export const sendContactMail = async (req, res) => {
+  try {
+    const { name, email, phone, message } = req.body;
+
+    if (!name || !email || !phone || !message) {
+      return res
+        .status(400)
+        .json({ success: false, msg: "All fields required" });
+    }
+
+    const transporter = nodemailer.createTransport({
+      service: "gmail",
+      auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASS,
+      },
     });
 
-    if (!deleted) return res.status(404).json({ message: "Package not found" });
+    const mailOptions = {
+      from: `New Contact Form Submission "${name}" <${email}>`,
+      to: `${process.env.EMAIL_USER}`,
+      subject: "New Contact Form Submission",
+      html: `
+  <div style="background: #3B82F6; padding: 20px; font-family: 'Segoe UI', Arial, sans-serif; color-scheme: light;">
 
-    res.json({ message: "Package deleted" });
+    <!-- Disable dark mode auto inversion -->
+    <meta name="color-scheme" content="light" />
+    <meta name="supported-color-schemes" content="light" />
+
+    <div style="max-width: 520px; margin: auto; background: #ffffff; color: #000000; border-radius: 14px; padding: 28px; box-shadow: 0 6px 20px rgba(0,0,0,0.12);">
+
+      <!-- Logo -->
+      <div style="text-align: center; margin-bottom: 25px;">
+        <img 
+          src="https://img1.wsimg.com/isteam/ip/bea11793-9b5c-4765-b880-30d219d9b9ea/main%20logo-c7c120f.png/:/rs=w:640,h:194,cg=true,m/cr=w:640,h:194/qt=q:95"
+          alt="Bestours Planners Logo"
+          style="max-width: 180px; height: auto;"
+        />
+      </div>
+
+      <h2 style="color: #000000; font-size: 18px; margin-bottom: 16px;">
+        📩 New Customer Inquiry
+      </h2>
+
+      <p style="font-size: 14px; line-height: 1.5; color:#000000;">
+        You have received a new customer message from your website contact form.
+      </p>
+
+      <!-- Details Box -->
+      <div style="background: #f3f4f6; padding: 16px; border-radius: 10px; margin-top: 15px; font-size: 14px; line-height: 1.6; color:#000000;">
+
+        <p style="margin: 0 0 10px 0;">
+          <strong>Name:</strong><br/> ${name}
+        </p>
+
+        <p style="margin: 0 0 10px 0;">
+          <strong>Email:</strong><br/> ${email}
+        </p>
+
+        <p style="margin: 0 0 10px 0;">
+          <strong>Phone:</strong><br/> ${phone}
+        </p>
+
+        <p style="margin: 0;">
+          <strong>Message:</strong><br/>
+          <span style="display: inline-block; margin-top: 6px; background: #e5e7eb; padding: 10px; border-radius: 8px; line-height: 1.6; color:#000000;">
+            ${message}
+          </span>
+        </p>
+
+      </div>
+
+      <!-- Contact Section -->
+      <div style="margin-top: 25px; text-align: center; font-size: 13px; line-height: 1.5; color:#000000;">
+        <p style="margin: 0;"><strong>Need Immediate Assistance?</strong></p>
+        <p style="margin: 3px 0;">📞 +91 9778392081</p>
+        <p style="margin: 3px 0;">📧 plan@bestours.in</p>
+      </div>
+
+      <p style="margin-top: 22px; font-size: 12px; text-align: center; color:#000000;">
+        Best Regards,<br/>
+        <strong>Team Bestours</strong>
+      </p>
+
+    </div>
+
+    <p style="text-align: center; margin-top: 15px; font-size: 11px; color: #ffffff;">
+      © ${new Date().getFullYear()} Team Bestours. All rights reserved.
+    </p>
+  </div>
+`,
+    };
+
+    await transporter.sendMail(mailOptions);
+
+    return res.json({ success: true, msg: "Message sent successfully" });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error(err);
+    return res.status(500).json({ success: false, msg: "Server error" });
+  }
+};
+
+// SEND OTP
+export const sendForgotOtp = async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    const user = await User.findOne({ email });
+    if (!user)
+      return res
+        .status(404)
+        .json({ success: false, message: "Email not found" });
+
+    const otp = Math.floor(100000 + Math.random() * 900000).toString(); // 6-digit
+
+    await Otp.deleteMany({ email });
+
+    await Otp.create({
+      email,
+      otp,
+      expiresAt: Date.now() + 2 * 60 * 60 * 1000,
+    });
+
+    const transporter = nodemailer.createTransport({
+      service: "gmail",
+      auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASS,
+      },
+    });
+
+    await transporter.sendMail({
+      from: `"Bestours Support" <${process.env.EMAIL_USER}>`,
+      to: email,
+      subject: "Your Bestours OTP",
+      html: `
+  <!-- Prevent dark-mode color inversion -->
+  <meta name="color-scheme" content="light" />
+  <meta name="supported-color-schemes" content="light" />
+
+  <div style="background:#f3f4f6; padding:45px 0; font-family:Arial, sans-serif; color-scheme: light;" bgcolor="#f3f4f6">
+
+    <div style="
+      max-width:500px;
+      margin:0 auto;
+      background:#ffffff;
+      border-radius:22px;
+      padding:45px 35px;
+      box-shadow:0 10px 35px rgba(0,0,0,0.10);
+      text-align:center;
+      border:1px solid #eef0f3;
+      color:#0f172a;
+    " bgcolor="#ffffff">
+
+      <!-- LOGO -->
+      <div style="text-align:center; margin-bottom:25px;">
+        <img 
+          src="https://img1.wsimg.com/isteam/ip/bea11793-9b5c-4765-b880-30d219d9b9ea/main%20logo-c7c120f.png/:/rs=w:640,h:194,cg=true,m/cr=w:640,h:194/qt=q:95"
+          alt="Bestours Planners Logo"
+          style="max-width:180px; height:auto;"
+        />
+      </div>
+
+      <!-- Gradient Header -->
+      <div style="
+        height:7px;
+        width:100%;
+        border-radius:6px;
+        margin-bottom:28px;
+        background:linear-gradient(to right, #3b82f6, #9333ea);
+      "></div>
+
+      <h2 style="margin:0; font-size:28px; color:#0f172a; font-weight:800;">
+        Your OTP Code
+      </h2>
+
+      <p style="margin:16px 0 22px; font-size:15px; color:#475569; line-height:1.7;">
+        Greetings from <strong style="color:#3b82f6;">Bestours</strong> ✈️  
+        Use the One-Time Password below to continue.
+      </p>
+
+      <!-- OTP Box -->
+      <div style="
+        padding:3px;
+        border-radius:20px;
+        margin:38px 0;
+        background:linear-gradient(to right, #3b82f6, #9333ea);
+      ">
+        <div style="
+          background:#ffffff;
+          padding:26px 0;
+          border-radius:18px;
+          color:#1e293b;
+        " bgcolor="#ffffff">
+          <span style="
+            font-size:42px;
+            letter-spacing:12px;
+            color:#1e293b;
+            font-weight:800;
+            display:inline-block;
+          ">
+            ${otp}
+          </span>
+        </div>
+      </div>
+
+      <p style="font-size:13px; color:#94a3b8; margin-top:12px;">
+        If you did not request this OTP, simply ignore this email.
+      </p>
+    </div>
+
+    <!-- FOOTER -->
+    <p style="text-align:center; margin-top:18px; font-size:12px; color:#6b7280;">
+      Contact: <strong style="color:#3b82f6;">+91 9778392081</strong>
+    </p>
+
+    <p style="text-align:center; margin-top:6px; font-size:12px; color:#9ca3af;">
+      © ${new Date().getFullYear()} Team Bestours 
+    </p>
+  </div>
+`,
+    });
+
+    return res.json({ success: true, message: "OTP sent to email" });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const verifyForgotOtp = async (req, res) => {
+  try {
+    const { email, otp } = req.body;
+
+    const otpDoc = await Otp.findOne({ email, otp });
+    if (!otpDoc)
+      return res.status(400).json({ success: false, message: "Invalid OTP" });
+
+    if (otpDoc.expiresAt < Date.now()) {
+      await Otp.deleteMany({ email });
+      return res.status(400).json({ success: false, message: "OTP expired" });
+    }
+
+    return res.json({ success: true, message: "OTP verified" });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const resetPassword = async (req, res) => {
+  try {
+    const { email, otp, newPassword } = req.body;
+
+    const otpDoc = await Otp.findOne({ email, otp });
+    if (!otpDoc)
+      return res.status(400).json({ success: false, message: "Invalid OTP" });
+
+    if (otpDoc.expiresAt < Date.now())
+      return res.status(400).json({ success: false, message: "OTP expired" });
+
+    const encrypted = await encryptPassword(newPassword);
+
+    const user = await User.findOne({ email });
+    user.password = encrypted;
+    await user.save();
+
+    await Otp.deleteMany({ email });
+
+    return res.json({ success: true, message: "Password reset successfully" });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
   }
 };

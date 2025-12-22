@@ -64,6 +64,20 @@ const PackageSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    balanceAmount: {
+      type: Number,
+      default: 0,
+      //   default: function () {
+      //     return this.packageAmount - this.advanceAmount;
+      //   },
+    },
+    tac: {
+      type: Number,
+      default: 0,
+      //   default: function () {
+      //     return this.packageAmount - this.advanceAmount;
+      //   },
+    },
   },
   { timestamps: true }
 );
