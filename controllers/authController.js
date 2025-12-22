@@ -106,11 +106,14 @@ export const signUp = async (req, res) => {
     // ✉ SEND EMAIL IN BACKGROUND
     // =====================
     const transporter = nodemailer.createTransport({
-      service: "gmail",
+      host: "smtp.gmail.com",
+      port: 587,
+      secure: false,
       auth: {
         user: process.env.EMAIL_USER,
         pass: process.env.EMAIL_PASS,
       },
+      connectionTimeout: 10000,
     });
     const htmlTemplate = `
   <!-- Force light theme / stop dark mode inversion -->
@@ -813,11 +816,14 @@ export const sendContactMail = async (req, res) => {
     }
 
     const transporter = nodemailer.createTransport({
-      service: "gmail",
+      host: "smtp.gmail.com",
+      port: 587,
+      secure: false,
       auth: {
         user: process.env.EMAIL_USER,
         pass: process.env.EMAIL_PASS,
       },
+      connectionTimeout: 10000,
     });
 
     const mailOptions = {
@@ -926,11 +932,14 @@ export const sendForgotOtp = async (req, res) => {
     });
 
     const transporter = nodemailer.createTransport({
-      service: "gmail",
+      host: "smtp.gmail.com",
+      port: 587,
+      secure: false,
       auth: {
         user: process.env.EMAIL_USER,
         pass: process.env.EMAIL_PASS,
       },
+      connectionTimeout: 10000,
     });
 
     await transporter.sendMail({
