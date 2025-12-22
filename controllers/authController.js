@@ -92,7 +92,7 @@ export const signUp = async (req, res) => {
     const savedUser = await newUser.save();
 
     // =====================
-    // ✉ SEND EMAIL (NORMAL)
+    // ✉ SEND EMAIL (NOT BACKGROUND)
     // =====================
     const transporter = nodemailer.createTransport({
       host: "smtp.gmail.com",
@@ -102,19 +102,66 @@ export const signUp = async (req, res) => {
         user: process.env.EMAIL_USER,
         pass: process.env.EMAIL_PASS,
       },
+      connectionTimeout: 10000,
     });
 
+    // SAME HTML YOU PASTED
+    const htmlTemplate = `
+      <meta name="color-scheme" content="light" />
+      <meta name="supported-color-schemes" content="light" />
+
+      <div style="background:#3B82F6;padding:20px;font-family:'Segoe UI',Arial,sans-serif;color-scheme:light;">
+        <div style="max-width:520px;margin:auto;background:#ffffff;color:#000;border-radius:14px;padding:28px;box-shadow:0 6px 20px rgba(0,0,0,0.12);">
+          <div style="text-align:center;margin-bottom:25px;">
+            <img src="https://img1.wsimg.com/isteam/ip/bea11793-9b5c-4765-b880-30d219d9b9ea/main%20logo-c7c120f.png/:/rs=w:640,h:194,cg=true,m/cr=w:640,h:194/qt=q:95"
+              alt="Bestours Planners Logo" style="max-width:180px;" />
+          </div>
+
+          <h2 style="font-size:18px;">Hi ${name},</h2>
+
+          <p style="font-size:14px;">
+            Welcome to <strong>Bestours family</strong>! Your Bestaro account has been created successfully.
+          </p>
+
+          <div style="background:#f3f4f6;padding:14px;border-radius:10px;font-size:14px;">
+            <p><strong>Email:</strong> ${email}</p>
+            <p><strong>Password:</strong> ${password}</p>
+          </div>
+
+          <div style="margin-top:25px;text-align:center;">
+            <a href="http://localhost:3000/"
+              style="background:#3b82f6;color:#fff;text-decoration:none;padding:10px 22px;border-radius:8px;">
+              Login Now
+            </a>
+          </div>
+
+          <p style="margin-top:22px;font-size:12px;text-align:center;">
+            Best Regards,<br/><strong>Team Bestours</strong>
+          </p>
+        </div>
+
+        <p style="text-align:center;margin-top:12px;font-size:12px;color:#fff;">
+          📞 Contact: <strong>+91 9778392081</strong>
+        </p>
+
+        <p style="text-align:center;margin-top:6px;font-size:11px;color:#fff;">
+          © ${new Date().getFullYear()} Team Bestours. All rights reserved.
+        </p>
+      </div>
+    `;
+
+    // 🔥 NORMAL EMAIL SEND (WAIT)
     await transporter.sendMail({
       from: `"Welcome to Bestours" <${process.env.EMAIL_USER}>`,
       to: email,
       subject: "Welcome to Bestour Planners 🎉",
-      html: htmlTemplate(name, email, password),
+      html: htmlTemplate, // ✅ DIRECT STRING
     });
 
-    // 🟢 SEND RESPONSE ONLY AFTER EMAIL SUCCESS
+    // 🟢 RESPONSE AFTER EMAIL
     return res.status(201).json({
       success: true,
-      message: "User registered successfully & email sent",
+      message: "User registered successfully",
       data: savedUser,
     });
   } catch (error) {
