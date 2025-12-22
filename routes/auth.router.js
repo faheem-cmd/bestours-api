@@ -69,6 +69,7 @@ authRouter.post("/send-mail", sendContactMail);
 authRouter.post("/send-otp", sendForgotOtp);
 authRouter.post("/verify-otp", verifyForgotOtp);
 authRouter.post("/reset-password", resetPassword);
+authRouter.post("/reset-mail-send", resetPassword);
 
 // authRouter.get("/all-users", accessToken, getAllUsers);
 // authRouter.get("/profile", accessToken, getUserProfile);
