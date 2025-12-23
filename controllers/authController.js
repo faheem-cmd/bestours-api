@@ -897,13 +897,14 @@ export const sendForgotOtp = async (req, res) => {
     });
 
     const transporter = nodemailer.createTransport({
-      host: "smtp.sendgrid.net",
+      host: "smtp.gmail.com",
       port: 587,
       secure: false,
       auth: {
-        user: "apikey", // literally the word "apikey"
-        pass: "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", // your SendGrid API key
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASS,
       },
+      connectionTimeout: 10000,
     });
 
     await transporter.sendMail({
