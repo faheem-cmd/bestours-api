@@ -15,23 +15,31 @@ const __dirname = dirname(__filename);
 const app = express();
 const server = createServer(app);
 
-// ✅ Enable CORS for Next.js frontend
+const allowedOrigins = [
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  "https://bestours.in",
+  "https://www.bestours.in",
+  "https://bestours-next-js.vercel.app",
+];
+
 app.use(
   cors({
-    origin: [
-      "http://localhost:3000",
-      "http://127.0.0.1:3000",
-      "https://bestours-next-js.vercel.app",
-      "https://bestours.in",
-    ], // allow dev server
+    origin: function (origin, callback) {
+      // allow server-to-server or Postman requests
+      if (!origin) return callback(null, true);
+
+      if (allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error("Not allowed by CORS"));
+      }
+    },
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
-    credentials: true, // if you send cookies or auth headers
+    credentials: true,
   })
 );
-
-// Handle preflight requests
-app.options("*", cors());
 
 // middlewares
 app.use(express.json());
