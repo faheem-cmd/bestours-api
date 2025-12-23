@@ -129,7 +129,7 @@ export const signUp = async (req, res) => {
           </div>
 
           <div style="margin-top:25px;text-align:center;">
-            <a href="http://localhost:3000/"
+            <a href="https://bestours.in/"
               style="background:#3b82f6;color:#fff;text-decoration:none;padding:10px 22px;border-radius:8px;">
               Login Now
             </a>
