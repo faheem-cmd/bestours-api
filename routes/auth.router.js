@@ -6,19 +6,24 @@ import path from "path";
 
 import {
   createPackage,
+  createReferral,
   deletePackage,
+  deleteReferral,
   deleteUser,
   getAllUsers,
   getUserOffer,
   getUserPackage,
   getUserPackagesAndOffer,
   getUserProfile,
+  getUserReferral,
+  getUserReferrals,
   login,
   resetPassword,
   sendContactMail,
   sendForgotOtp,
   signUp,
   updatePackage,
+  updateReferral,
   updateUserOffer,
   updateUserProfile,
   verifyForgotOtp,
@@ -70,7 +75,11 @@ authRouter.post("/send-otp", sendForgotOtp);
 authRouter.post("/verify-otp", verifyForgotOtp);
 authRouter.post("/reset-password", resetPassword);
 authRouter.post("/reset-mail-send", resetPassword);
-
+authRouter.post("/create-referral", createReferral);
+authRouter.get("/referral/:userId", getUserReferral);
+authRouter.put("/update-referral", updateReferral);
+authRouter.delete("/delete-referral/:id", deleteReferral);
+authRouter.get("/referrals", accessToken, getUserReferrals);
 // authRouter.get("/all-users", accessToken, getAllUsers);
 // authRouter.get("/profile", accessToken, getUserProfile);
 // authRouter.post("/refresh", refreshToken);

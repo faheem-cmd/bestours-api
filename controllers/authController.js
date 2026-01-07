@@ -7,6 +7,7 @@ import mongoose from "mongoose";
 import Package from "../model/auth/package.model.js";
 import nodemailer from "nodemailer";
 import Otp from "../model/auth/otp.model.js";
+import Referral from "../model/auth/referal.model.js";
 
 // export const signUp = async (req, res) => {
 //   const { name, email, phone, password, isAdmin, card_number } = req.body;
@@ -445,8 +446,10 @@ export const getUserOffer = async (req, res) => {
       });
     }
 
+    const objectUserId = new mongoose.Types.ObjectId(userId);
+
     const result = await Offer.aggregate([
-      { $match: { userId: new mongoose.Types.ObjectId(userId) } },
+      { $match: { userId: objectUserId } },
 
       // Join user data
       {
@@ -459,7 +462,7 @@ export const getUserOffer = async (req, res) => {
       },
       { $unwind: { path: "$user", preserveNullAndEmptyArrays: true } },
 
-      // Join Package data and count
+      // Join packages
       {
         $lookup: {
           from: "packages",
@@ -469,22 +472,33 @@ export const getUserOffer = async (req, res) => {
         },
       },
 
-      // Add packageCount + totalRevenue field
+      // Join referrals
+      {
+        $lookup: {
+          from: "referrals",
+          localField: "userId",
+          foreignField: "userId", // 🔴 change if your field name differs
+          as: "referrals",
+        },
+      },
+
+      // Add counts & totals
       {
         $addFields: {
           packageCount: { $size: "$packages" },
+          referralCount: { $size: "$referrals" },
           totalRevenue: {
             $sum: {
               $map: {
                 input: "$packages",
-                in: { $toDouble: "$$this.tac" }, // convert if stored as string
+                in: { $toDouble: "$$this.tac" },
               },
             },
           },
         },
       },
 
-      // Select only required fields
+      // Final response shape
       {
         $project: {
           _id: 0,
@@ -498,6 +512,7 @@ export const getUserOffer = async (req, res) => {
             addAmountToWallet: { $ifNull: ["$addAmountToWallet", 0] },
           },
           packageCount: 1,
+          referralCount: 1,
           totalRevenue: 1,
         },
       },
@@ -509,11 +524,12 @@ export const getUserOffer = async (req, res) => {
         data: {
           user: {},
           offer: {
-            userId: userId,
+            userId,
             offerPercentage: 0,
             addAmountToWallet: 0,
           },
           packageCount: 0,
+          referralCount: 0,
           totalRevenue: 0,
         },
       });
@@ -531,6 +547,104 @@ export const getUserOffer = async (req, res) => {
     });
   }
 };
+
+// export const getUserOffer = async (req, res) => {
+//   try {
+//     const userId = req.params.userId;
+
+//     if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Invalid or missing User ID",
+//       });
+//     }
+
+//     const result = await Offer.aggregate([
+//       { $match: { userId: new mongoose.Types.ObjectId(userId) } },
+
+//       // Join user data
+//       {
+//         $lookup: {
+//           from: "users",
+//           localField: "userId",
+//           foreignField: "_id",
+//           as: "user",
+//         },
+//       },
+//       { $unwind: { path: "$user", preserveNullAndEmptyArrays: true } },
+
+//       // Join Package data and count
+//       {
+//         $lookup: {
+//           from: "packages",
+//           localField: "userId",
+//           foreignField: "userId",
+//           as: "packages",
+//         },
+//       },
+
+//       // Add packageCount + totalRevenue field
+//       {
+//         $addFields: {
+//           packageCount: { $size: "$packages" },
+//           totalRevenue: {
+//             $sum: {
+//               $map: {
+//                 input: "$packages",
+//                 in: { $toDouble: "$$this.tac" }, // convert if stored as string
+//               },
+//             },
+//           },
+//         },
+//       },
+
+//       // Select only required fields
+//       {
+//         $project: {
+//           _id: 0,
+//           user: {
+//             name: "$user.name",
+//             card_number: "$user.card_number",
+//           },
+//           offer: {
+//             userId: "$userId",
+//             offerPercentage: { $ifNull: ["$offerPercentage", 0] },
+//             addAmountToWallet: { $ifNull: ["$addAmountToWallet", 0] },
+//           },
+//           packageCount: 1,
+//           totalRevenue: 1,
+//         },
+//       },
+//     ]);
+
+//     if (result.length === 0) {
+//       return res.status(200).json({
+//         success: true,
+//         data: {
+//           user: {},
+//           offer: {
+//             userId: userId,
+//             offerPercentage: 0,
+//             addAmountToWallet: 0,
+//           },
+//           packageCount: 0,
+//           totalRevenue: 0,
+//         },
+//       });
+//     }
+
+//     return res.status(200).json({
+//       success: true,
+//       data: result[0],
+//     });
+//   } catch (error) {
+//     console.error("getUserOffer error:", error);
+//     return res.status(500).json({
+//       success: false,
+//       message: "Server Error",
+//     });
+//   }
+// };
 
 // export const getUserOffer = async (req, res) => {
 //   try {
@@ -1046,5 +1160,164 @@ export const resetPassword = async (req, res) => {
     return res.json({ success: true, message: "Password reset successfully" });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const createReferral = async (req, res) => {
+  try {
+    const {
+      userId,
+      guestName,
+      travelDate,
+      package: packageName,
+      numberOfMembers,
+      contactNumber,
+    } = req.body;
+
+    // Validation
+    if (
+      !userId ||
+      !guestName ||
+      !travelDate ||
+      !packageName ||
+      !numberOfMembers ||
+      !contactNumber
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "All required fields must be provided",
+      });
+    }
+
+    const newReferral = await Referral.create({
+      userId,
+      guestName,
+      travelDate,
+      package: packageName,
+      numberOfMembers: Number(numberOfMembers),
+      contactNumber,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Referral created successfully",
+      data: newReferral,
+    });
+  } catch (error) {
+    console.error("Error creating referral:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+      error: error.message,
+    });
+  }
+};
+
+export const getUserReferral = async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    // Validate User ID
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid or missing userId",
+      });
+    }
+
+    // Fetch packages for the user
+    const result = await Referral.find({ userId: userId });
+
+    return res.status(200).json({
+      success: true,
+      data: result || [],
+    });
+  } catch (error) {
+    console.error("getUserPackage error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
+  }
+};
+
+export const updateReferral = async (req, res) => {
+  try {
+    const updated = await Referral.findOneAndUpdate(
+      { _id: req?.body?.id, userId: req.body?.userId }, // ensure user owns it
+      req.body,
+      { new: true }
+    );
+
+    if (!updated) return res.status(404).json({ message: "Package not found" });
+
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+export const deleteReferral = async (req, res) => {
+  console.log(req.params, "DEEL");
+  try {
+    const { id } = req.params;
+
+    // Validate ID
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid or missing package ID",
+      });
+    }
+
+    const deleted = await Referral.findByIdAndDelete(id);
+
+    if (!deleted) {
+      return res.status(404).json({
+        success: false,
+        message: "Package not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Package deleted successfully",
+    });
+  } catch (err) {
+    console.error("deletePackage error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Server Error",
+    });
+  }
+};
+
+export const getUserReferrals = async (req, res) => {
+  try {
+    const userId = req.user.userId;
+
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid or missing User ID",
+      });
+    }
+
+    const referrals = await Referral.find({
+      userId: userId, // 🔴 change if your field name is different
+    }).sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: referrals.length,
+      data: referrals,
+    });
+  } catch (error) {
+    console.error("getUserReferrals error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server Error",
+    });
   }
 };
