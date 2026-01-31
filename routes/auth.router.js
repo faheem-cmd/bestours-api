@@ -10,6 +10,7 @@ import {
   deletePackage,
   deleteReferral,
   deleteUser,
+  generatePackageInvoice,
   getAllUsers,
   getUserOffer,
   getUserPackage,
@@ -21,12 +22,14 @@ import {
   resetPassword,
   sendContactMail,
   sendForgotOtp,
+  sendInvoiceMail,
   signUp,
   updatePackage,
   updateReferral,
   updateUserOffer,
   updateUserProfile,
   verifyForgotOtp,
+  verifyToken,
 } from "../controllers/authController.js";
 import { accessToken } from "../middlewares/authMiddleWare.js";
 
@@ -57,9 +60,9 @@ authRouter.use(
 
 const upload = multer({ storage: storage });
 
-authRouter.post("/signUp", signUp);
+authRouter.post("/signUp", accessToken, signUp);
 authRouter.post("/login", login);
-authRouter.get("/users", getAllUsers);
+authRouter.get("/users", accessToken, getAllUsers);
 authRouter.get("/profile", accessToken, getUserProfile);
 authRouter.delete("/users/:id", deleteUser);
 authRouter.put("/user/profile", accessToken, updateUserProfile);
@@ -80,6 +83,10 @@ authRouter.get("/referral/:userId", getUserReferral);
 authRouter.put("/update-referral", updateReferral);
 authRouter.delete("/delete-referral/:id", deleteReferral);
 authRouter.get("/referrals", accessToken, getUserReferrals);
+authRouter.post("/verify-google", verifyToken);
+authRouter.get("/invoice/:packageId", generatePackageInvoice);
+authRouter.post("/invoice/send-mail", sendInvoiceMail);
+
 // authRouter.get("/all-users", accessToken, getAllUsers);
 // authRouter.get("/profile", accessToken, getUserProfile);
 // authRouter.post("/refresh", refreshToken);

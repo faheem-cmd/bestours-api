@@ -7,26 +7,40 @@ const PackageSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
-
+    guestId: { type: String },
+    salesPerson: {
+      type: String,
+      required: true,
+    },
     destination: {
       type: String,
       required: true,
       trim: true,
     },
-
+    typeOfGroup: {
+      type: String,
+    },
+    numberOfRooms: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
     duration: {
       type: String,
       required: true,
     },
-
+    transpotation: {
+      type: String,
+    },
+    meals: {
+      type: String,
+    },
     hotels: {
       type: String,
     },
-
     numberOfMembers: {
-      type: Number,
+      type: String,
       required: true,
-      min: 1,
     },
 
     packageAmount: {

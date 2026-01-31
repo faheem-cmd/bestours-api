@@ -8,6 +8,21 @@ import Package from "../model/auth/package.model.js";
 import nodemailer from "nodemailer";
 import Otp from "../model/auth/otp.model.js";
 import Referral from "../model/auth/referal.model.js";
+import { OAuth2Client } from "google-auth-library";
+import PDFDocument from "pdfkit";
+import { fileURLToPath } from "url";
+import { dirname } from "path";
+import fs from "fs";
+import path from "path";
+import axios from "axios";
+
+const GOOGLE_CLIENT_ID =
+  "785973648266-a64i60lt38cgchko1vgcqbcrpks478ip.apps.googleusercontent.com";
+
+const client = new OAuth2Client(GOOGLE_CLIENT_ID);
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 // export const signUp = async (req, res) => {
 //   const { name, email, phone, password, isAdmin, card_number } = req.body;
@@ -62,13 +77,44 @@ import Referral from "../model/auth/referal.model.js";
 // };
 
 export const signUp = async (req, res) => {
-  const { name, email, phone, password, isAdmin, card_number } = req.body;
+  const userId = req.user.userId; // logged-in user
+  const { name, email, phone, password, role, card_number, address } = req.body;
 
   try {
-    const encryptedPassword = await encryptPassword(password);
+    // 🔍 Fetch logged-in user
+    const loggedInUser = await User.findById(userId);
+    if (!loggedInUser) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized",
+      });
+    }
 
+    // 🚫 CUSTOMER CANNOT CREATE USERS
+    if (loggedInUser.role === "customer") {
+      return res.status(403).json({
+        success: false,
+        message: "You are not allowed to create users",
+      });
+    }
+
+    // 🔐 ROLE PERMISSION MATRIX
+    const rolePermissions = {
+      admin: ["customer"],
+      "super-admin": ["customer", "admin"],
+    };
+
+    // 🔒 Validate requested role
+    if (!role || !rolePermissions[loggedInUser.role]?.includes(role)) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not allowed to assign this role",
+      });
+    }
+
+    // 🔍 Check existing user
     const existingUser = await User.findOne({
-      $or: [{ phone }, { email }],
+      $or: [{ email }, { phone }],
     });
 
     if (existingUser) {
@@ -80,20 +126,25 @@ export const signUp = async (req, res) => {
       });
     }
 
+    // 🔐 Encrypt password
+    const encryptedPassword = await encryptPassword(password);
+
+    // ✅ Create user
     const newUser = new User({
       name,
       email,
       phone,
       card_number,
       password: encryptedPassword,
-      isAdmin: isAdmin || false,
+      role, // ✅ SAFE (validated above)
       isActive: true,
+      address,
     });
 
     const savedUser = await newUser.save();
 
     // =====================
-    // ✉ SEND EMAIL (NOT BACKGROUND)
+    // ✉ SEND EMAIL
     // =====================
     const transporter = nodemailer.createTransport({
       host: "smtp.gmail.com",
@@ -106,64 +157,43 @@ export const signUp = async (req, res) => {
       connectionTimeout: 10000,
     });
 
-    // SAME HTML YOU PASTED
     const htmlTemplate = `
-      <meta name="color-scheme" content="light" />
-      <meta name="supported-color-schemes" content="light" />
+      <div style="background:#3B82F6;padding:20px;font-family:Arial;">
+        <div style="max-width:520px;margin:auto;background:#fff;border-radius:12px;padding:24px;">
+          <h2>Hi ${name},</h2>
+          <p>Your Bestours account has been created.</p>
 
-      <div style="background:#3B82F6;padding:20px;font-family:'Segoe UI',Arial,sans-serif;color-scheme:light;">
-        <div style="max-width:520px;margin:auto;background:#ffffff;color:#000;border-radius:14px;padding:28px;box-shadow:0 6px 20px rgba(0,0,0,0.12);">
-          <div style="text-align:center;margin-bottom:25px;">
-            <img src="https://img1.wsimg.com/isteam/ip/bea11793-9b5c-4765-b880-30d219d9b9ea/main%20logo-c7c120f.png/:/rs=w:640,h:194,cg=true,m/cr=w:640,h:194/qt=q:95"
-              alt="Bestours Planners Logo" style="max-width:180px;" />
-          </div>
+          <p><strong>Email:</strong> ${email}</p>
+          <p><strong>Password:</strong> ${password}</p>
 
-          <h2 style="font-size:18px;">Hi ${name},</h2>
+          <a href="https://bestours.in/"
+            style="display:inline-block;margin-top:20px;background:#3b82f6;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">
+            Login Now
+          </a>
 
-          <p style="font-size:14px;">
-            Welcome to <strong>Bestours family</strong>! Your Bestaro account has been created successfully.
-          </p>
-
-          <div style="background:#f3f4f6;padding:14px;border-radius:10px;font-size:14px;">
-            <p><strong>Email:</strong> ${email}</p>
-            <p><strong>Password:</strong> ${password}</p>
-          </div>
-
-          <div style="margin-top:25px;text-align:center;">
-            <a href="https://bestours.in/"
-              style="background:#3b82f6;color:#fff;text-decoration:none;padding:10px 22px;border-radius:8px;">
-              Login Now
-            </a>
-          </div>
-
-          <p style="margin-top:22px;font-size:12px;text-align:center;">
-            Best Regards,<br/><strong>Team Bestours</strong>
+          <p style="margin-top:20px;font-size:12px;">
+            — Team Bestours
           </p>
         </div>
-
-        <p style="text-align:center;margin-top:12px;font-size:12px;color:#fff;">
-          📞 Contact: <strong>+91 9778392081</strong>
-        </p>
-
-        <p style="text-align:center;margin-top:6px;font-size:11px;color:#fff;">
-          © ${new Date().getFullYear()} Team Bestours. All rights reserved.
-        </p>
       </div>
     `;
 
-    // 🔥 NORMAL EMAIL SEND (WAIT)
     await transporter.sendMail({
       from: `"Welcome to Bestours" <${process.env.EMAIL_USER}>`,
       to: email,
-      subject: "Welcome to Bestour Planners 🎉",
-      html: htmlTemplate, // ✅ DIRECT STRING
+      subject: "Welcome to Bestours 🎉",
+      html: htmlTemplate,
     });
 
-    // 🟢 RESPONSE AFTER EMAIL
+    // 🟢 Response
     return res.status(201).json({
       success: true,
-      message: "User registered successfully",
-      data: savedUser,
+      message: "User created successfully",
+      data: {
+        id: savedUser._id,
+        email: savedUser.email,
+        role: savedUser.role,
+      },
     });
   } catch (error) {
     return res.status(500).json({
@@ -187,7 +217,7 @@ export const login = async (req, res) => {
     }
 
     // Check password
-    console.log(password, user.password);
+
     const isValid = await checkPassword(password, user.password);
     if (!isValid) {
       return res.status(404).json({
@@ -215,7 +245,7 @@ export const login = async (req, res) => {
       message: "Logged in successfully",
       data: {
         tokens: { accessToken, refreshToken },
-        role: user.isAdmin ? "admin" : "customer",
+        role: user.user,
       },
     });
   } catch (error) {
@@ -229,7 +259,16 @@ export const login = async (req, res) => {
 
 export const getAllUsers = async (req, res) => {
   try {
-    // Get sum of all TAC in all packages
+    const userId = req.user.userId;
+
+    // 1️⃣ Get logged-in user's role
+    const loggedInUser = await User.findById(userId).select("role");
+
+    if (!loggedInUser) {
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    // 2️⃣ Get sum of all TAC in all packages (unchanged)
     const tacResult = await Package.aggregate([
       {
         $group: {
@@ -241,15 +280,17 @@ export const getAllUsers = async (req, res) => {
 
     const totalTac = tacResult[0]?.totalTac || 0;
 
-    // Get all users (without passwords)
-    const users = await User.find({}).select(
+    // 3️⃣ If super-admin → all users, else → only customers
+    const usersQuery =
+      loggedInUser.role === "super-admin" ? {} : { role: "customer" };
+
+    const users = await User.find(usersQuery).select(
       "-password -access_token -refresh_token"
     );
 
-    console.log("🗄️ Returning users + total TAC");
-
+    // 4️⃣ SAME response
     res.status(200).json({
-      totalTac, // <-- global sum of TAC
+      totalTac,
       users,
     });
   } catch (err) {
@@ -257,6 +298,38 @@ export const getAllUsers = async (req, res) => {
     res.status(500).json({ error: "Server error" });
   }
 };
+
+// export const getAllUsers = async (req, res) => {
+//   try {
+//     const userId = req.user.userId;
+//     // Get sum of all TAC in all packages
+//     const tacResult = await Package.aggregate([
+//       {
+//         $group: {
+//           _id: null,
+//           totalTac: { $sum: "$tac" },
+//         },
+//       },
+//     ]);
+
+//     const totalTac = tacResult[0]?.totalTac || 0;
+
+//     // Get all users (without passwords)
+//     const users = await User.find({}).select(
+//       "-password -access_token -refresh_token"
+//     );
+
+//     console.log("🗄️ Returning users + total TAC");
+
+//     res.status(200).json({
+//       totalTac, // <-- global sum of TAC
+//       users,
+//     });
+//   } catch (err) {
+//     console.error(err);
+//     res.status(500).json({ error: "Server error" });
+//   }
+// };
 
 export const getUserProfile = async (req, res) => {
   const userId = req.user.userId;
@@ -282,12 +355,12 @@ export const getUserProfile = async (req, res) => {
       name: 1,
       phone: 1,
       email: 1,
-      isAdmin: 1,
+      role: 1,
       card_number: 1,
+      address: 1,
     };
 
     const userData = await User.findById(userId, projection);
-    console.log(userData, "USSS");
 
     if (!userData) {
       return res.status(404).json({ message: "User not found" });
@@ -295,8 +368,6 @@ export const getUserProfile = async (req, res) => {
 
     // 3️⃣ Store in Cache for 10 minutes (600 seconds)
     // await redis.setEx(cacheKey, 600, JSON.stringify(userData));
-
-    console.log("🗄️ User profile fetched from MongoDB & cached");
 
     res.status(200).json({
       status: 200,
@@ -338,10 +409,10 @@ export const updateUserProfile = async (req, res) => {
   try {
     const userId = req.user.userId;
 
-    const { name, phone, email, id, isAdmin, card_number } = req.body;
+    const { name, phone, email, id, role, card_number, address } = req.body;
 
     // validation (optional)
-    if (!name && !phone && !email && !isAdmin) {
+    if (!name && !phone && !email && !role) {
       return res.status(400).json({
         status: 400,
         success: false,
@@ -351,10 +422,10 @@ export const updateUserProfile = async (req, res) => {
 
     const updatedUser = await User.findByIdAndUpdate(
       id,
-      { $set: { name, phone, email, isAdmin, card_number } },
+      { $set: { name, phone, email, role, card_number, address } },
       {
         new: true,
-        select: "_id name phone email isAdmin",
+        select: "_id name phone email role",
       }
     );
     // await redis.del("users_list");
@@ -430,7 +501,6 @@ export const updateUserOffer = async (req, res) => {
       data: updated,
     });
   } catch (error) {
-    console.log(error);
     res.status(500).json({ success: false, message: "Server error" });
   }
 };
@@ -519,10 +589,17 @@ export const getUserOffer = async (req, res) => {
     ]);
 
     if (result.length === 0) {
+      const user = await User.findById(userId).select("name card_number");
+
       return res.status(200).json({
         success: true,
         data: {
-          user: {},
+          user: user
+            ? {
+                name: user.name,
+                card_number: user.card_number,
+              }
+            : {},
           offer: {
             userId,
             offerPercentage: 0,
@@ -687,50 +764,66 @@ export const createPackage = async (req, res) => {
   try {
     const {
       userId,
+      guestId, // 👈 just a string
+      salesPerson,
       destination,
+      typeOfGroup,
+      numberOfRooms,
       duration,
+      transpotation,
+      meals,
       hotels,
       numberOfMembers,
       packageAmount,
-      tac,
       advanceAmount,
+      tac,
       balanceCutoffDate,
       travelStartDate,
       travelEndDate,
       specialNote,
-      balanceAmount,
     } = req.body;
 
+    // 🔹 Required field validation
     if (
       !userId ||
+      !guestId ||
       !destination ||
+      !numberOfRooms ||
       !duration ||
       !numberOfMembers ||
       !packageAmount ||
-      !tac ||
-      !travelStartDate
+      !travelStartDate ||
+      !travelEndDate
     ) {
       return res.status(400).json({
         success: false,
-        message: "All required fields must be provided",
+        message: "Please ensure all required fields are filled in",
       });
     }
 
+    const pkgAmount = Number(packageAmount);
+    const advAmount = Number(advanceAmount) || 0;
+
     const newPackage = await Package.create({
       userId,
+      guestId, // 👈 stored as-is
+      salesPerson,
       destination,
+      typeOfGroup,
+      numberOfRooms: Number(numberOfRooms),
       duration,
+      transpotation,
+      meals,
       hotels,
-      numberOfMembers: Number(numberOfMembers),
-      packageAmount: Number(packageAmount),
-      advanceAmount: Number(advanceAmount),
-      tac: Number(tac),
+      numberOfMembers: numberOfMembers,
+      packageAmount: pkgAmount,
+      advanceAmount: advAmount,
+      balanceAmount: pkgAmount - advAmount,
+      tac: Number(tac) || 0,
       balanceCutoffDate,
       travelStartDate,
       travelEndDate,
       specialNote,
-      balanceAmount,
-      tac,
     });
 
     res.status(201).json({
@@ -740,6 +833,7 @@ export const createPackage = async (req, res) => {
     });
   } catch (error) {
     console.error("Error creating package:", error);
+
     res.status(500).json({
       success: false,
       message: "Internal server error",
@@ -793,7 +887,6 @@ export const updatePackage = async (req, res) => {
 };
 
 export const deletePackage = async (req, res) => {
-  console.log(req.params, "DEEL");
   try {
     const { id } = req.params;
 
@@ -831,6 +924,51 @@ export const getUserPackagesAndOffer = async (req, res) => {
   try {
     const userId = new mongoose.Types.ObjectId(req.user.userId);
 
+    // const result = await Offer.aggregate([
+    //   {
+    //     $match: { userId },
+    //   },
+    //   {
+    //     $lookup: {
+    //       from: "packages",
+    //       let: { uid: "$userId" },
+    //       pipeline: [
+    //         { $match: { $expr: { $eq: ["$userId", "$$uid"] } } },
+    //         { $sort: { createdAt: -1 } },
+    //       ],
+    //       as: "packages",
+    //     },
+    //   },
+    //   {
+    //     $addFields: {
+    //       packageCount: { $size: "$packages" },
+    //     },
+    //   },
+    //   {
+    //     $project: {
+    //       _id: 1,
+    //       userId: 1,
+    //       offerPercentage: 1,
+    //       addAmountToWallet: 1,
+    //       packages: 1,
+    //       packageCount: 1,
+    //     },
+    //   },
+    // ]);
+
+    // 🟦 No offer exists → return default offer + packages + count
+    // if (!result || result.length === 0) {
+    //   const packages = await Package.find({ userId }).sort({ createdAt: -1 });
+
+    //   return res.status(200).json({
+    //     userId,
+    //     offerPercentage: 0,
+    //     addAmountToWallet: 0,
+    //     packages: packages,
+    //     packageCount: packages.length,
+    //   });
+    // }
+
     const result = await Offer.aggregate([
       {
         $match: { userId },
@@ -840,8 +978,21 @@ export const getUserPackagesAndOffer = async (req, res) => {
           from: "packages",
           let: { uid: "$userId" },
           pipeline: [
-            { $match: { $expr: { $eq: ["$userId", "$$uid"] } } },
+            {
+              $match: {
+                $expr: { $eq: ["$userId", "$$uid"] },
+              },
+            },
             { $sort: { createdAt: -1 } },
+
+            // ❌ exclude fields here
+            {
+              $project: {
+                salesPerson: 0,
+                tac: 0,
+                __v: 0,
+              },
+            },
           ],
           as: "packages",
         },
@@ -863,15 +1014,17 @@ export const getUserPackagesAndOffer = async (req, res) => {
       },
     ]);
 
-    // 🟦 No offer exists → return default offer + packages + count
     if (!result || result.length === 0) {
-      const packages = await Package.find({ userId }).sort({ createdAt: -1 });
+      const packages = await Package.find(
+        { userId },
+        { salesPerson: 0, tac: 0 } // ❌ excluded fields
+      ).sort({ createdAt: -1 });
 
       return res.status(200).json({
         userId,
         offerPercentage: 0,
         addAmountToWallet: 0,
-        packages: packages,
+        packages,
         packageCount: packages.length,
       });
     }
@@ -1259,7 +1412,6 @@ export const updateReferral = async (req, res) => {
 };
 
 export const deleteReferral = async (req, res) => {
-  console.log(req.params, "DEEL");
   try {
     const { id } = req.params;
 
@@ -1319,5 +1471,930 @@ export const getUserReferrals = async (req, res) => {
       success: false,
       message: "Server Error",
     });
+  }
+};
+
+export const verifyToken = async (req, res) => {
+  try {
+    const { id_token } = req.body;
+
+    if (!id_token) {
+      return res.status(400).json({
+        success: false,
+        message: "id_token is required",
+      });
+    }
+
+    const ticket = await client.verifyIdToken({
+      idToken: id_token,
+      audience: GOOGLE_CLIENT_ID,
+    });
+
+    const payload = ticket.getPayload();
+
+    const user = {
+      googleId: payload.sub,
+      email: payload.email,
+      emailVerified: payload.email_verified,
+      name: payload.name,
+      picture: payload.picture,
+    };
+
+    // 👉 your business logic (offer / subscription / etc)
+    return res.status(200).json({
+      success: true,
+      user,
+    });
+  } catch (error) {
+    console.error("Google auth failed:", error);
+    return res.status(401).json({
+      success: false,
+      message: "Invalid Google ID token",
+    });
+  }
+};
+
+export const generatePackageInvoice = async (req, res) => {
+  try {
+    const { packageId } = req.params;
+
+    const pkg = await Package.findById(packageId);
+    if (!pkg) return res.status(404).json({ message: "Package not found" });
+
+    const user = await User.findById(pkg.userId);
+
+    const doc = new PDFDocument({
+      size: "A4",
+      margin: 32,
+      bufferPages: true,
+    });
+    doc.registerFont(
+      "InterBold",
+      path.join(__dirname, "../fonts/Inter_28pt-Bold.ttf")
+    );
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename=invoice-${pkg.guestId}.pdf`
+    );
+
+    doc.pipe(res);
+
+    const pageWidth = doc.page.width;
+    const pageHeight = doc.page.height;
+    const margin = 32;
+    const contentWidth = pageWidth - margin * 2;
+    const footerY = pageHeight - 90;
+
+    const colors = {
+      primary: "#0F172A",
+      secondary: "#1E40AF",
+      accent: "#3B82F6",
+      lightBlue: "#E8F0FE",
+      border: "#E2E8F0",
+      text: "#334155",
+      textLight: "#64748B",
+      success: "#10B981",
+      warning: "#F59E0B",
+      bgLight: "#F8FAFC",
+      white: "#FFFFFF",
+    };
+
+    let y = margin;
+
+    // ───────────────── TOP ACCENT LINE ─────────────────
+    doc.fillColor(colors.accent).rect(margin, y, contentWidth, 4).fill();
+    y += 18;
+
+    // ───────────────── HEADER ─────────────────
+    const logoPath = path.join(__dirname, "../logo.png");
+    if (fs.existsSync(logoPath)) {
+      doc.image(logoPath, pageWidth - 145, 0, {
+        width: 145,
+        align: "right",
+      });
+    }
+
+    y += 52;
+
+    // ───────────────── INVOICE TITLE ─────────────────
+    doc
+      .fillColor(colors.bgLight)
+      .roundedRect(margin, y, contentWidth, 56, 8)
+      .fill();
+
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(26)
+      .fillColor(colors.primary)
+      .text("INVOICE", margin + 16, y + 14);
+
+    doc
+      .fontSize(10)
+      .font("Helvetica")
+      .fillColor(colors.textLight)
+      .text("Invoice No:", margin + 16, y + 42);
+
+    doc
+      .font("Helvetica-Bold")
+      .fillColor(colors.secondary)
+      .text(`#${pkg.guestId}`, 100, y + 42);
+
+    const statusX = pageWidth - margin - 100;
+    doc
+      .fillColor(pkg.balanceAmount > 0 ? colors.warning : colors.success)
+      .roundedRect(statusX, y + 18, 90, 26, 13)
+      .fill();
+
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(11)
+      .fillColor(colors.white)
+      .text(pkg.balanceAmount > 0 ? "PENDING" : "PAID", statusX, y + 27.5, {
+        width: 90,
+        align: "center",
+      });
+
+    y += 74;
+
+    // ───────────────── INFO CARDS ─────────────────
+    const colGap = 18;
+    const colWidth = (contentWidth - colGap) / 2;
+
+    const infoCard = (x, title, items) => {
+      const headerHeight = 26;
+      const itemHeight = 28.5;
+      const topPadding = 10;
+      const bottomPadding = 12;
+
+      // 🔥 AUTO HEIGHT
+      const cardHeight =
+        headerHeight + topPadding + items.length * itemHeight + bottomPadding;
+
+      // Card container
+      doc
+        .fillColor(colors.white)
+        .strokeColor(colors.border)
+        .roundedRect(x, y, colWidth, cardHeight, 8)
+        .fillAndStroke();
+
+      // Header background
+      doc
+        .fillColor(colors.lightBlue)
+        .roundedRect(x, y, colWidth, headerHeight, 8)
+        .fill();
+
+      // Header title
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(11)
+        .fillColor(colors.secondary)
+        .text(title, x + 14, y + 7);
+
+      // Content
+      let iy = y + headerHeight + topPadding;
+
+      items.forEach((i) => {
+        doc
+          .font("Helvetica")
+          .fontSize(8.5)
+          .fillColor(colors.textLight)
+          .text(i.label, x + 14, iy - 1.5);
+
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(10)
+          .fillColor(colors.text)
+          .text(i.value || "-", x + 14, iy + 12, {
+            width: colWidth - 28,
+          });
+
+        iy += itemHeight;
+      });
+
+      // 🔁 return height so you can move y correctly
+      return cardHeight;
+    };
+
+    infoCard(margin, "BILL TO", [
+      { label: "Guest Name", value: user?.guestName || user?.name },
+      { label: "Guest ID", value: pkg.guestId },
+      { label: "Phone", value: user?.phone },
+    ]);
+
+    infoCard(margin + colWidth + colGap, "BOOKING DETAILS", [
+      { label: "Booking Date", value: pkg.createdAt?.toDateString() },
+      { label: "Arrival", value: pkg.travelStartDate?.toDateString() },
+      { label: "Departure", value: pkg.travelEndDate?.toDateString() },
+    ]);
+
+    y += 145;
+
+    // ───────────────── ADDRESS ─────────────────
+    const addressText = user?.address || "-";
+
+    // calculate dynamic height
+    const addressTextHeight = doc.heightOfString(addressText, {
+      width: contentWidth - 28,
+      fontSize: 10,
+    });
+
+    const minHeight = 46;
+    const boxHeight = Math.max(minHeight, addressTextHeight + 38);
+
+    // draw container
+    doc
+      .fillColor(colors.white)
+      .strokeColor(colors.border)
+      .roundedRect(margin, y, contentWidth, boxHeight, 8)
+      .fillAndStroke();
+
+    // label
+    doc
+      .fontSize(9)
+      .fillColor(colors.textLight)
+      .text("Address", margin + 14, y + 10);
+
+    // address text
+    doc
+      .fontSize(10)
+      .fillColor(colors.text)
+      .text(addressText, margin + 14, y + 26, {
+        width: contentWidth - 28,
+      });
+
+    // move Y for next section
+    y += boxHeight + 22;
+
+    // ───────────────── PACKAGE DETAILS ─────────────────
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(14)
+      .fillColor(colors.primary)
+      .text("Package Details", margin, y);
+
+    y += 25;
+
+    const rows = [
+      ["Destination", pkg.destination],
+      ["Group Type", pkg.typeOfGroup],
+      ["Pax", pkg.numberOfMembers || "-"],
+      ["Hotel", pkg.hotels],
+      ["Rooms", pkg.numberOfRooms],
+      ["Transport", pkg.transpotation],
+      ["Meals", pkg.meals],
+      ["Salesperson", pkg.salesPerson],
+    ];
+
+    rows.forEach(([l, v]) => {
+      doc
+        .fontSize(9)
+        .fillColor(colors.textLight)
+        .text(l, margin + 10, y);
+
+      doc
+        .fontSize(10)
+        .font("Helvetica-Bold")
+        .fillColor(colors.text)
+        .text(v || "-", margin + contentWidth - 220, y, {
+          width: 210,
+        });
+
+      y += 20;
+    });
+
+    y += 12;
+
+    // ───────────────── PAYMENT SUMMARY ─────────────────
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(14)
+      .fillColor(colors.primary)
+      .text("Payment Summary", margin, y);
+
+    y += 30;
+
+    const cards = [
+      ["Total", pkg.packageAmount, colors.primary],
+      ["Paid", pkg.advanceAmount, colors.success],
+      [
+        "Balance",
+        pkg.balanceAmount,
+        pkg.balanceAmount > 0 ? colors.warning : colors.success,
+      ],
+    ];
+
+    const cardWidth = (contentWidth - 24) / 3;
+
+    cards.forEach((c, i) => {
+      const x = margin + i * (cardWidth + 12);
+
+      doc
+        .strokeColor(c[2])
+        .lineWidth(1.6)
+        .roundedRect(x, y, cardWidth, 56, 10)
+        .stroke();
+
+      doc
+        .fontSize(9)
+        .fillColor(colors.textLight)
+        .text(c[0], x + 14, y + 12);
+
+      doc
+        .font("InterBold")
+        .fontSize(15)
+        .fillColor(c[2])
+        .text(`₹ ${(c[1] || 0).toLocaleString()} /-`, x + 14, y + 30);
+    });
+
+    // ───────────────── FOOTER ─────────────────
+    doc
+      .strokeColor(colors.border)
+      .moveTo(margin, footerY - 20)
+      .lineTo(pageWidth - margin, footerY - 20)
+      .stroke();
+
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(13)
+      .fillColor(colors.secondary)
+      .text("Thank you for choosing Bestours!", margin, footerY + 10);
+
+    doc
+      .fontSize(9)
+      .font("Helvetica")
+      .fillColor(colors.text)
+      .text(
+        "Bestours, Anjikathu Road, CSEZ, Chittethukara\nPh: 9207392081 | 9778392081 | plan@bestours.in | bestours.in",
+        margin,
+        footerY + 32
+      );
+
+    // Seal
+    const sealPath = path.join(__dirname, "../seal.png");
+    if (fs.existsSync(sealPath)) {
+      doc.image(sealPath, pageWidth - margin - 80, footerY - 15, {
+        width: 90,
+      });
+    }
+
+    doc.end();
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Invoice generation failed" });
+  }
+};
+
+// Helper function: Add text-based logo (centered)
+function addTextLogo(doc, pageWidth) {
+  const logoY = 50;
+
+  doc
+    .fontSize(28)
+    .fillColor("#1e40af")
+    .font("Helvetica-Bold")
+    .text("Bestours", 0, logoY, {
+      width: pageWidth,
+      align: "center",
+    });
+
+  doc
+    .fontSize(10)
+    .fillColor("#666666")
+    .font("Helvetica")
+    .text("Travel With The Best", 0, logoY + 35, {
+      width: pageWidth,
+      align: "center",
+    });
+
+  doc.y = logoY + 70; // Set position after text logo
+}
+
+// Helper function: Draw circular seal placeholder
+function drawSealPlaceholder(doc, centerX, centerY) {
+  const radius = 40;
+
+  // Save current state
+  doc.save();
+
+  // Outer circle
+  doc
+    .circle(centerX, centerY, radius)
+    .lineWidth(3)
+    .strokeColor("#4a7ab5")
+    .stroke();
+
+  // Inner circle
+  doc
+    .circle(centerX, centerY, radius - 5)
+    .lineWidth(1)
+    .strokeColor("#4a7ab5")
+    .stroke();
+
+  // Text
+  doc
+    .fontSize(10)
+    .fillColor("#4a7ab5")
+    .font("Helvetica-Bold")
+    .text("Bestours", centerX - 25, centerY - 20, {
+      width: 50,
+      align: "center",
+    });
+
+  doc.fontSize(7).text("Travel With", centerX - 25, centerY - 5, {
+    width: 50,
+    align: "center",
+  });
+
+  doc.text("The Best", centerX - 25, centerY + 5, {
+    width: 50,
+    align: "center",
+  });
+
+  // Restore state
+  doc.restore();
+}
+
+export const generatePackageInvoiceMail = async (packageId) => {
+  try {
+    // 🔹 Fetch package
+    const pkg = await Package.findById(packageId);
+    if (!pkg) {
+      return res.status(404).json({ message: "Package not found" });
+    }
+
+    // 🔹 Fetch user (address comes from here)
+    const user = await User.findById(pkg.userId);
+
+    // 🔹 PDF setup
+
+    const doc = new PDFDocument({
+      size: "A4",
+      margin: 32,
+      bufferPages: true,
+    });
+    doc.registerFont(
+      "InterBold",
+      path.join(__dirname, "../fonts/Inter_28pt-Bold.ttf")
+    );
+
+    const buffers = [];
+    doc.on("data", buffers.push.bind(buffers));
+
+    const pdfPromise = new Promise((resolve, reject) => {
+      doc.on("end", () => resolve(Buffer.concat(buffers)));
+      doc.on("error", reject);
+    });
+
+    const pageWidth = doc.page.width;
+    const pageHeight = doc.page.height;
+    const margin = 32;
+    const contentWidth = pageWidth - margin * 2;
+    const footerY = pageHeight - 90;
+
+    const colors = {
+      primary: "#0F172A",
+      secondary: "#1E40AF",
+      accent: "#3B82F6",
+      lightBlue: "#E8F0FE",
+      border: "#E2E8F0",
+      text: "#334155",
+      textLight: "#64748B",
+      success: "#10B981",
+      warning: "#F59E0B",
+      bgLight: "#F8FAFC",
+      white: "#FFFFFF",
+    };
+
+    let y = margin;
+
+    // ───────────────── TOP ACCENT LINE ─────────────────
+    doc.fillColor(colors.accent).rect(margin, y, contentWidth, 4).fill();
+    y += 18;
+
+    // ───────────────── HEADER ─────────────────
+    const logoPath = path.join(__dirname, "../logo.png");
+    if (fs.existsSync(logoPath)) {
+      doc.image(logoPath, pageWidth - 145, 0, {
+        width: 145,
+        align: "right",
+      });
+    }
+
+    y += 52;
+
+    // ───────────────── INVOICE TITLE ─────────────────
+    doc
+      .fillColor(colors.bgLight)
+      .roundedRect(margin, y, contentWidth, 56, 8)
+      .fill();
+
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(26)
+      .fillColor(colors.primary)
+      .text("INVOICE", margin + 16, y + 14);
+
+    doc
+      .fontSize(10)
+      .font("Helvetica")
+      .fillColor(colors.textLight)
+      .text("Invoice No:", margin + 16, y + 42);
+
+    doc
+      .font("Helvetica-Bold")
+      .fillColor(colors.secondary)
+      .text(`#${pkg.guestId}`, 100, y + 42);
+
+    const statusX = pageWidth - margin - 100;
+    doc
+      .fillColor(pkg.balanceAmount > 0 ? colors.warning : colors.success)
+      .roundedRect(statusX, y + 18, 90, 26, 13)
+      .fill();
+
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(11)
+      .fillColor(colors.white)
+      .text(pkg.balanceAmount > 0 ? "PENDING" : "PAID", statusX, y + 27.5, {
+        width: 90,
+        align: "center",
+      });
+
+    y += 74;
+
+    // ───────────────── INFO CARDS ─────────────────
+    const colGap = 18;
+    const colWidth = (contentWidth - colGap) / 2;
+
+    const infoCard = (x, title, items) => {
+      const headerHeight = 26;
+      const itemHeight = 28.5;
+      const topPadding = 10;
+      const bottomPadding = 12;
+
+      // 🔥 AUTO HEIGHT
+      const cardHeight =
+        headerHeight + topPadding + items.length * itemHeight + bottomPadding;
+
+      // Card container
+      doc
+        .fillColor(colors.white)
+        .strokeColor(colors.border)
+        .roundedRect(x, y, colWidth, cardHeight, 8)
+        .fillAndStroke();
+
+      // Header background
+      doc
+        .fillColor(colors.lightBlue)
+        .roundedRect(x, y, colWidth, headerHeight, 8)
+        .fill();
+
+      // Header title
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(11)
+        .fillColor(colors.secondary)
+        .text(title, x + 14, y + 7);
+
+      // Content
+      let iy = y + headerHeight + topPadding;
+
+      items.forEach((i) => {
+        doc
+          .font("Helvetica")
+          .fontSize(8.5)
+          .fillColor(colors.textLight)
+          .text(i.label, x + 14, iy - 1.5);
+
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(10)
+          .fillColor(colors.text)
+          .text(i.value || "-", x + 14, iy + 12, {
+            width: colWidth - 28,
+          });
+
+        iy += itemHeight;
+      });
+
+      // 🔁 return height so you can move y correctly
+      return cardHeight;
+    };
+
+    infoCard(margin, "BILL TO", [
+      { label: "Guest Name", value: user?.guestName || user?.name },
+      { label: "Guest ID", value: pkg.guestId },
+      { label: "Phone", value: user?.phone },
+    ]);
+
+    infoCard(margin + colWidth + colGap, "BOOKING DETAILS", [
+      { label: "Booking Date", value: pkg.createdAt?.toDateString() },
+      { label: "Arrival", value: pkg.travelStartDate?.toDateString() },
+      { label: "Departure", value: pkg.travelEndDate?.toDateString() },
+    ]);
+
+    y += 145;
+
+    // ───────────────── ADDRESS ─────────────────
+    const addressText = user?.address || "-";
+
+    // calculate dynamic height
+    const addressTextHeight = doc.heightOfString(addressText, {
+      width: contentWidth - 28,
+      fontSize: 10,
+    });
+
+    const minHeight = 46;
+    const boxHeight = Math.max(minHeight, addressTextHeight + 38);
+
+    // draw container
+    doc
+      .fillColor(colors.white)
+      .strokeColor(colors.border)
+      .roundedRect(margin, y, contentWidth, boxHeight, 8)
+      .fillAndStroke();
+
+    // label
+    doc
+      .fontSize(9)
+      .fillColor(colors.textLight)
+      .text("Address", margin + 14, y + 10);
+
+    // address text
+    doc
+      .fontSize(10)
+      .fillColor(colors.text)
+      .text(addressText, margin + 14, y + 26, {
+        width: contentWidth - 28,
+      });
+
+    // move Y for next section
+    y += boxHeight + 22;
+
+    // ───────────────── PACKAGE DETAILS ─────────────────
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(14)
+      .fillColor(colors.primary)
+      .text("Package Details", margin, y);
+
+    y += 25;
+
+    const rows = [
+      ["Destination", pkg.destination],
+      ["Group Type", pkg.typeOfGroup],
+      ["Pax", pkg.numberOfMembers || "-"],
+      ["Hotel", pkg.hotels],
+      ["Rooms", pkg.numberOfRooms],
+      ["Transport", pkg.transpotation],
+      ["Meals", pkg.meals],
+      ["Salesperson", pkg.salesPerson],
+    ];
+
+    rows.forEach(([l, v]) => {
+      doc
+        .fontSize(9)
+        .fillColor(colors.textLight)
+        .text(l, margin + 10, y);
+
+      doc
+        .fontSize(10)
+        .font("Helvetica-Bold")
+        .fillColor(colors.text)
+        .text(v || "-", margin + contentWidth - 220, y, {
+          width: 210,
+        });
+
+      y += 20;
+    });
+
+    y += 12;
+
+    // ───────────────── PAYMENT SUMMARY ─────────────────
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(14)
+      .fillColor(colors.primary)
+      .text("Payment Summary", margin, y);
+
+    y += 30;
+
+    const cards = [
+      ["Total", pkg.packageAmount, colors.primary],
+      ["Paid", pkg.advanceAmount, colors.success],
+      [
+        "Balance",
+        pkg.balanceAmount,
+        pkg.balanceAmount > 0 ? colors.warning : colors.success,
+      ],
+    ];
+
+    const cardWidth = (contentWidth - 24) / 3;
+
+    cards.forEach((c, i) => {
+      const x = margin + i * (cardWidth + 12);
+
+      doc
+        .strokeColor(c[2])
+        .lineWidth(1.6)
+        .roundedRect(x, y, cardWidth, 56, 10)
+        .stroke();
+
+      doc
+        .fontSize(9)
+        .fillColor(colors.textLight)
+        .text(c[0], x + 14, y + 12);
+
+      doc
+        .font("InterBold")
+        .fontSize(15)
+        .fillColor(c[2])
+        .text(`₹ ${(c[1] || 0).toLocaleString()} /-`, x + 14, y + 30);
+    });
+
+    // ───────────────── FOOTER ─────────────────
+    doc
+      .strokeColor(colors.border)
+      .moveTo(margin, footerY - 20)
+      .lineTo(pageWidth - margin, footerY - 20)
+      .stroke();
+
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(13)
+      .fillColor(colors.secondary)
+      .text("Thank you for choosing Bestours!", margin, footerY + 10);
+
+    doc
+      .fontSize(9)
+      .font("InterBold")
+      .fillColor(colors.text)
+      .text(
+        "Bestours, Anjikathu Road, CSEZ, Chittethukara\nPh: 9207392081 | 9778392081 | plan@bestours.in | bestours.in",
+        margin,
+        footerY + 32
+      );
+
+    // Seal
+    const sealPath = path.join(__dirname, "../seal.png");
+    if (fs.existsSync(sealPath)) {
+      doc.image(sealPath, pageWidth - margin - 80, footerY - 15, {
+        width: 90,
+      });
+    }
+
+    doc.end();
+    return await pdfPromise;
+  } catch (err) {
+    console.error("Invoice generation error:", err);
+    throw err;
+  }
+};
+
+export const sendInvoiceMail = async (req, res) => {
+  try {
+    const { packageId } = req.body;
+
+    if (!packageId) {
+      return res.status(400).json({ message: "packageId is required" });
+    }
+
+    // 1️⃣ Fetch package
+    const pkg = await Package.findById(packageId);
+    if (!pkg) {
+      return res.status(404).json({ message: "Package not found" });
+    }
+
+    // 2️⃣ Fetch user from package.userId
+    const user = await User.findById(pkg.userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    // // 🔹 Fetch invoice PDF from existing endpoint
+    // const pdfResponse = await axios.get(
+    //   `${process.env.BASE_URL}/invoice/${packageId}`,
+    //   { responseType: "arraybuffer" }
+    // );
+
+    // const pdfBuffer = Buffer.from(pdfResponse.data);
+
+    const pdfBuffer = await generatePackageInvoiceMail(packageId);
+
+    // 🔹 Mail transporter (same as OTP)
+    const transporter = nodemailer.createTransport({
+      host: "smtp.gmail.com",
+      port: 587,
+      secure: false,
+      auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASS,
+      },
+      connectionTimeout: 10000,
+    });
+
+    await transporter.sendMail({
+      from: `"Bestours Support" <${process.env.EMAIL_USER}>`,
+      to: user?.email,
+      subject: `Your Bestours Invoice – ${pkg?.guestId}`,
+      html: `<!-- Force light mode -->
+<meta name="color-scheme" content="light" />
+<meta name="supported-color-schemes" content="light" />
+
+<div style="background:#f4f6f8;padding:40px 0;font-family:Arial,Helvetica,sans-serif;" bgcolor="#f4f6f8">
+
+  <div style="
+    max-width:560px;
+    margin:0 auto;
+    background:#ffffff;
+    border-radius:14px;
+    padding:36px 34px;
+    border:1px solid #e5e7eb;
+    color:#111827;
+  " bgcolor="#ffffff">
+
+    <!-- LOGO -->
+    <div style="text-align:center;margin-bottom:24px;">
+      <img
+        src="https://img1.wsimg.com/isteam/ip/bea11793-9b5c-4765-b880-30d219d9b9ea/main%20logo-c7c120f.png/:/rs=w:640,h:194,cg=true,m/cr=w:640,h:194/qt=q:95"
+        alt="Bestours"
+        style="max-width:170px;height:auto;"
+      />
+    </div>
+
+    <!-- TITLE -->
+    <h2 style="margin:0 0 8px;font-size:24px;font-weight:700;color:#0f172a;text-align:center;">
+      Package Confirmation
+    </h2>
+
+    <p style="margin:0 0 26px;font-size:14px;color:#475569;text-align:center;">
+      Thank you for choosing <strong>Bestours</strong>
+    </p>
+
+    <!-- CONTENT -->
+    <p style="font-size:15px;color:#1f2937;line-height:1.7;margin:0 0 14px;">
+      Hello <strong>${user?.name || "Guest"}</strong>,
+    </p>
+
+    <p style="font-size:15px;color:#374151;line-height:1.7;margin:0 0 22px;">
+      Please find attached your travel invoice for the booking made with Bestours.
+      This document contains the complete payment and trip details for your reference.
+    </p>
+
+    <!-- INVOICE INFO -->
+    <div style="
+      background:#f8fafc;
+      border:1px solid #e5e7eb;
+      border-radius:10px;
+      padding:16px 18px;
+      margin-bottom:26px;
+      font-size:14px;
+      color:#111827;
+    ">
+      <strong>Invoice ID:</strong> ${pkg?.guestId}<br/>
+      <strong>Document:</strong> Travel Invoice (PDF)
+    </div>
+
+    <p style="font-size:14px;color:#4b5563;line-height:1.7;margin-bottom:26px;">
+      If you have any questions regarding this invoice or your travel arrangements,
+      please contact our support team. We’ll be happy to assist you.
+    </p>
+
+    <!-- SIGN OFF -->
+    <p style="font-size:14px;color:#1f2937;margin-bottom:6px;">
+      Kind regards,
+    </p>
+
+    <p style="font-size:14px;color:#111827;font-weight:600;margin:0;">
+      Team Bestours
+    </p>
+  </div>
+
+  <!-- FOOTER -->
+  <p style="text-align:center;margin:18px 0 6px;font-size:12px;color:#6b7280;">
+    Support: <strong style="color:#2563eb;">+91 9778392081</strong>
+  </p>
+
+  <p style="text-align:center;margin:0;font-size:12px;color:#9ca3af;">
+    © ${new Date().getFullYear()} Bestours. All rights reserved.
+  </p>
+
+</div>
+
+      `,
+      attachments: [
+        {
+          filename: `invoice-${pkg?.guestId}.pdf`,
+          content: pdfBuffer,
+        },
+      ],
+    });
+
+    res.json({ message: "Invoice email sent successfully" });
+  } catch (err) {
+    console.error("Invoice mail error:", err);
+    res.status(500).json({ message: "Failed to send invoice email" });
   }
 };
