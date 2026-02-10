@@ -96,5 +96,6 @@ const PackageSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+PackageSchema.index({ travelStartDate: 1, userId: 1 });
 const Package = mongoose.model("Package", PackageSchema);
 export default Package;

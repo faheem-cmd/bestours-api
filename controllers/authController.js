@@ -257,52 +257,18 @@ export const login = async (req, res) => {
   }
 };
 
-export const getAllUsers = async (req, res) => {
-  try {
-    const userId = req.user.userId;
-
-    // 1️⃣ Get logged-in user's role
-    const loggedInUser = await User.findById(userId).select("role");
-
-    if (!loggedInUser) {
-      return res.status(404).json({ error: "User not found" });
-    }
-
-    // 2️⃣ Get sum of all TAC in all packages (unchanged)
-    const tacResult = await Package.aggregate([
-      {
-        $group: {
-          _id: null,
-          totalTac: { $sum: "$tac" },
-        },
-      },
-    ]);
-
-    const totalTac = tacResult[0]?.totalTac || 0;
-
-    // 3️⃣ If super-admin → all users, else → only customers
-    const usersQuery =
-      loggedInUser.role === "super-admin" ? {} : { role: "customer" };
-
-    const users = await User.find(usersQuery).select(
-      "-password -access_token -refresh_token"
-    );
-
-    // 4️⃣ SAME response
-    res.status(200).json({
-      totalTac,
-      users,
-    });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Server error" });
-  }
-};
-
 // export const getAllUsers = async (req, res) => {
 //   try {
 //     const userId = req.user.userId;
-//     // Get sum of all TAC in all packages
+
+//     // 1️⃣ Get logged-in user's role
+//     const loggedInUser = await User.findById(userId).select("role");
+
+//     if (!loggedInUser) {
+//       return res.status(404).json({ error: "User not found" });
+//     }
+
+//     // 2️⃣ Get sum of all TAC in all packages (unchanged)
 //     const tacResult = await Package.aggregate([
 //       {
 //         $group: {
@@ -314,15 +280,17 @@ export const getAllUsers = async (req, res) => {
 
 //     const totalTac = tacResult[0]?.totalTac || 0;
 
-//     // Get all users (without passwords)
-//     const users = await User.find({}).select(
+//     // 3️⃣ If super-admin → all users, else → only customers
+//     const usersQuery =
+//       loggedInUser.role === "super-admin" ? {} : { role: "customer" };
+
+//     const users = await User.find(usersQuery).select(
 //       "-password -access_token -refresh_token"
 //     );
 
-//     console.log("🗄️ Returning users + total TAC");
-
+//     // 4️⃣ SAME response
 //     res.status(200).json({
-//       totalTac, // <-- global sum of TAC
+//       totalTac,
 //       users,
 //     });
 //   } catch (err) {
@@ -330,6 +298,77 @@ export const getAllUsers = async (req, res) => {
 //     res.status(500).json({ error: "Server error" });
 //   }
 // };
+
+// GET /api/users?page=1&limit=10&search=faheem
+export const getAllUsers = async (req, res) => {
+  try {
+    const userId = req.user.userId;
+
+    // pagination
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const skip = (page - 1) * limit;
+
+    // search
+    const search = req.query.search?.trim();
+
+    // 1️⃣ logged-in user role
+    const loggedInUser = await User.findById(userId).select("role");
+
+    if (!loggedInUser) {
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    // 2️⃣ total TAC
+    const tacResult = await Package.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalTac: { $sum: "$tac" },
+        },
+      },
+    ]);
+
+    const totalTac = tacResult[0]?.totalTac || 0;
+
+    // 3️⃣ base role filter
+    let usersQuery =
+      loggedInUser.role === "super-admin" ? {} : { role: "customer" };
+
+    // 4️⃣ search filter
+    if (search) {
+      usersQuery.$or = [
+        { name: { $regex: search, $options: "i" } },
+        { email: { $regex: search, $options: "i" } },
+        { phone: { $regex: search, $options: "i" } }, // optional
+      ];
+    }
+
+    // 5️⃣ total count
+    const total = await User.countDocuments(usersQuery);
+
+    // 6️⃣ paginated users
+    const users = await User.find(usersQuery)
+      .select("-password -access_token -refresh_token")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .sort({ createdAt: -1 });
+
+    // 7️⃣ response
+    res.status(200).json({
+      data: users,
+      totalItems: total,
+      currentPage: page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      totalTac,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+};
 
 export const getUserProfile = async (req, res) => {
   const userId = req.user.userId;
@@ -2396,5 +2435,121 @@ export const sendInvoiceMail = async (req, res) => {
   } catch (err) {
     console.error("Invoice mail error:", err);
     res.status(500).json({ message: "Failed to send invoice email" });
+  }
+};
+
+export const getUpcomingPackages = async (req, res) => {
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const skip = (page - 1) * limit;
+
+    const today = new Date();
+    const search = req.query.search?.trim();
+
+    const pipeline = [
+      // 1️⃣ upcoming packages
+      {
+        $match: {
+          travelStartDate: { $gte: today },
+        },
+      },
+
+      // 2️⃣ join users
+      {
+        $lookup: {
+          from: "users",
+          localField: "userId",
+          foreignField: "_id",
+          as: "user",
+        },
+      },
+
+      // 3️⃣ array → object
+      {
+        $unwind: {
+          path: "$user",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+
+      // 4️⃣ search
+      ...(search
+        ? [
+            {
+              $match: {
+                $or: [
+                  { destination: { $regex: search, $options: "i" } },
+                  { salesPerson: { $regex: search, $options: "i" } },
+                  { "user.name": { $regex: search, $options: "i" } },
+                ],
+              },
+            },
+          ]
+        : []),
+
+      // 5️⃣ sort nearest date
+      { $sort: { travelStartDate: 1 } },
+
+      // 6️⃣ project fields (UPDATED)
+      {
+        $project: {
+          packageId: "$_id",
+          userId: "$user._id", // ✅ returned from users table
+          customerName: { $ifNull: ["$user.name", "Guest"] },
+          travelStartDate: 1,
+          destination: 1,
+          salesPerson: 1,
+        },
+      },
+
+      // 7️⃣ pagination
+      { $skip: skip },
+      { $limit: limit },
+    ];
+
+    const data = await Package.aggregate(pipeline);
+
+    // count (with search)
+    const countPipeline = [
+      { $match: { travelStartDate: { $gte: today } } },
+      {
+        $lookup: {
+          from: "users",
+          localField: "userId",
+          foreignField: "_id",
+          as: "user",
+        },
+      },
+      { $unwind: { path: "$user", preserveNullAndEmptyArrays: true } },
+      ...(search
+        ? [
+            {
+              $match: {
+                $or: [
+                  { destination: { $regex: search, $options: "i" } },
+                  { salesPerson: { $regex: search, $options: "i" } },
+                  { "user.name": { $regex: search, $options: "i" } },
+                ],
+              },
+            },
+          ]
+        : []),
+      { $count: "total" },
+    ];
+
+    const countResult = await Package.aggregate(countPipeline);
+    const totalItems = countResult[0]?.total || 0;
+
+    res.status(200).json({
+      data,
+      totalItems,
+      currentPage: page,
+      limit,
+      totalPages: Math.ceil(totalItems / limit),
+    });
+  } catch (error) {
+    console.error("Upcoming Packages Error:", error);
+    res.status(500).json({ message: "Server Error" });
   }
 };

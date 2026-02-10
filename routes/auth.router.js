@@ -12,6 +12,7 @@ import {
   deleteUser,
   generatePackageInvoice,
   getAllUsers,
+  getUpcomingPackages,
   getUserOffer,
   getUserPackage,
   getUserPackagesAndOffer,
@@ -86,6 +87,7 @@ authRouter.get("/referrals", accessToken, getUserReferrals);
 authRouter.post("/verify-google", verifyToken);
 authRouter.get("/invoice/:packageId", generatePackageInvoice);
 authRouter.post("/invoice/send-mail", sendInvoiceMail);
+authRouter.get("/upcoming", getUpcomingPackages);
 
 // authRouter.get("/all-users", accessToken, getAllUsers);
 // authRouter.get("/profile", accessToken, getUserProfile);
