@@ -9,7 +9,13 @@ const userModel = new mongoose.Schema(
     access_token: { type: String, default: "" },
     refresh_token: { type: String, default: "" },
     isActive: { type: Boolean, required: true },
-    card_number: { type: String, required: false, unique: true },
+    card_number: {
+      type: String,
+      unique: false,
+      default: "",
+      trim: true,
+      required: false,
+    },
     role: {
       type: String,
       enum: ["customer", "admin", "super-admin"],

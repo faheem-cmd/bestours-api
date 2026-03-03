@@ -12,6 +12,11 @@ import {
   deleteUser,
   generatePackageInvoice,
   getAllUsers,
+  getDashboardSummary,
+  getEmployeeDetailedReport,
+  getEmployeeSummaryReport,
+  getPackagesByMonthReport,
+  getPackagesSummaryReport,
   getUpcomingPackages,
   getUserOffer,
   getUserPackage,
@@ -88,6 +93,11 @@ authRouter.post("/verify-google", verifyToken);
 authRouter.get("/invoice/:packageId", generatePackageInvoice);
 authRouter.post("/invoice/send-mail", sendInvoiceMail);
 authRouter.get("/upcoming", getUpcomingPackages);
+authRouter.get("/reports/packages/monthly", getPackagesByMonthReport);
+authRouter.get("/packages/summary", getPackagesSummaryReport);
+authRouter.get("/dashboard-summary", getDashboardSummary);
+authRouter.get("/getEmployeeSummaryReport", getEmployeeSummaryReport);
+authRouter.get("/reports/monthly-details", getEmployeeDetailedReport);
 
 // authRouter.get("/all-users", accessToken, getAllUsers);
 // authRouter.get("/profile", accessToken, getUserProfile);

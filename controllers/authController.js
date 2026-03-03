@@ -120,9 +120,8 @@ export const signUp = async (req, res) => {
     if (existingUser) {
       return res.status(400).json({
         success: false,
-        message: `User with this ${
-          existingUser.email === email ? "email" : "phone"
-        } already registered.`,
+        message: `User with this ${existingUser.email === email ? "email" : "phone"
+          } already registered.`,
       });
     }
 
@@ -417,28 +416,42 @@ export const getUserProfile = async (req, res) => {
     res.status(400).json({ message: error?.message || "User not found" });
   }
 };
-
 export const deleteUser = async (req, res) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
   try {
     const { id } = req.params;
 
-    const user = await User.findById(id).select(
-      "-password -access_token -refresh_token"
-    );
+    const user = await User.findById(id)
+      .select("-password -access_token -refresh_token")
+      .session(session);
 
     if (!user) {
+      await session.abortTransaction();
+      session.endSession();
       return res.status(404).json({ message: "User not found" });
     }
 
-    await User.findByIdAndDelete(id);
-    // await redis.del("users_list");
+    // 🔥 Delete all related data
+    await Offer.deleteMany({ userId: id }).session(session);
+    await Package.deleteMany({ userId: id }).session(session);
+    await Referral.deleteMany({ userId: id }).session(session);
+
+    // 🔥 Delete user
+    await User.findByIdAndDelete(id).session(session);
+
+    await session.commitTransaction();
+    session.endSession();
 
     res.status(200).json({
       success: true,
-      message: "User deleted successfully",
+      message: "User and all related data deleted successfully",
       deletedUser: user,
     });
   } catch (err) {
+    await session.abortTransaction();
+    session.endSession();
     console.error("Delete user error:", err);
     res.status(500).json({ error: "Server error" });
   }
@@ -635,9 +648,9 @@ export const getUserOffer = async (req, res) => {
         data: {
           user: user
             ? {
-                name: user.name,
-                card_number: user.card_number,
-              }
+              name: user.name,
+              card_number: user.card_number,
+            }
             : {},
           offer: {
             userId,
@@ -1716,19 +1729,22 @@ export const generatePackageInvoice = async (req, res) => {
       return cardHeight;
     };
 
-    infoCard(margin, "BILL TO", [
+    const h1 = infoCard(margin, "BILL TO", [
       { label: "Guest Name", value: user?.guestName || user?.name },
+      { label: "Email", value: user?.email },
       { label: "Guest ID", value: pkg.guestId },
       { label: "Phone", value: user?.phone },
     ]);
 
-    infoCard(margin + colWidth + colGap, "BOOKING DETAILS", [
+    const h2 = infoCard(margin + colWidth + colGap, "BOOKING DETAILS", [
       { label: "Booking Date", value: pkg.createdAt?.toDateString() },
       { label: "Arrival", value: pkg.travelStartDate?.toDateString() },
       { label: "Departure", value: pkg.travelEndDate?.toDateString() },
+      { label: "Balance Cutoff date", value: pkg.balanceCutoffDate?.toDateString() || "-" },
     ]);
 
-    y += 145;
+    y += Math.max(h1, h2) + 30; // Increased spacing to prevent overlap
+
 
     // ───────────────── ADDRESS ─────────────────
     const addressText = user?.address || "-";
@@ -1865,7 +1881,7 @@ export const generatePackageInvoice = async (req, res) => {
       .font("Helvetica")
       .fillColor(colors.text)
       .text(
-        "Bestours, Anjikathu Road, CSEZ, Chittethukara\nPh: 9207392081 | 9778392081 | plan@bestours.in | bestours.in",
+        "Bestours, S7, 2nd Floor, Ajiyal Complex, Thrikkakara, Kakkanad, Kochi, Kerala 682030\nPh: 9207392081 | 9778392081 | plan@bestours.in | bestours.in",
         margin,
         footerY + 32
       );
@@ -2122,19 +2138,22 @@ export const generatePackageInvoiceMail = async (packageId) => {
       return cardHeight;
     };
 
-    infoCard(margin, "BILL TO", [
+    const h1 = infoCard(margin, "BILL TO", [
       { label: "Guest Name", value: user?.guestName || user?.name },
+      { label: "Email", value: user?.email },
       { label: "Guest ID", value: pkg.guestId },
       { label: "Phone", value: user?.phone },
     ]);
 
-    infoCard(margin + colWidth + colGap, "BOOKING DETAILS", [
+    const h2 = infoCard(margin + colWidth + colGap, "BOOKING DETAILS", [
       { label: "Booking Date", value: pkg.createdAt?.toDateString() },
       { label: "Arrival", value: pkg.travelStartDate?.toDateString() },
       { label: "Departure", value: pkg.travelEndDate?.toDateString() },
+      { label: "Balance Cutoff date", value: pkg.balanceCutoffDate?.toDateString() || "-" },
     ]);
 
-    y += 145;
+    y += Math.max(h1, h2) + 30; // Increased spacing to prevent overlap
+
 
     // ───────────────── ADDRESS ─────────────────
     const addressText = user?.address || "-";
@@ -2271,7 +2290,7 @@ export const generatePackageInvoiceMail = async (packageId) => {
       .font("InterBold")
       .fillColor(colors.text)
       .text(
-        "Bestours, Anjikathu Road, CSEZ, Chittethukara\nPh: 9207392081 | 9778392081 | plan@bestours.in | bestours.in",
+        "Bestours, S7, 2nd Floor, Ajiyal Complex, Thrikkakara, Kakkanad, Kochi, Kerala 682030\nPh: 9207392081 | 9778392081 | plan@bestours.in | bestours.in",
         margin,
         footerY + 32
       );
@@ -2476,16 +2495,16 @@ export const getUpcomingPackages = async (req, res) => {
       // 4️⃣ search
       ...(search
         ? [
-            {
-              $match: {
-                $or: [
-                  { destination: { $regex: search, $options: "i" } },
-                  { salesPerson: { $regex: search, $options: "i" } },
-                  { "user.name": { $regex: search, $options: "i" } },
-                ],
-              },
+          {
+            $match: {
+              $or: [
+                { destination: { $regex: search, $options: "i" } },
+                { salesPerson: { $regex: search, $options: "i" } },
+                { "user.name": { $regex: search, $options: "i" } },
+              ],
             },
-          ]
+          },
+        ]
         : []),
 
       // 5️⃣ sort nearest date
@@ -2524,16 +2543,16 @@ export const getUpcomingPackages = async (req, res) => {
       { $unwind: { path: "$user", preserveNullAndEmptyArrays: true } },
       ...(search
         ? [
-            {
-              $match: {
-                $or: [
-                  { destination: { $regex: search, $options: "i" } },
-                  { salesPerson: { $regex: search, $options: "i" } },
-                  { "user.name": { $regex: search, $options: "i" } },
-                ],
-              },
+          {
+            $match: {
+              $or: [
+                { destination: { $regex: search, $options: "i" } },
+                { salesPerson: { $regex: search, $options: "i" } },
+                { "user.name": { $regex: search, $options: "i" } },
+              ],
             },
-          ]
+          },
+        ]
         : []),
       { $count: "total" },
     ];
@@ -2553,3 +2572,395 @@ export const getUpcomingPackages = async (req, res) => {
     res.status(500).json({ message: "Server Error" });
   }
 };
+export const getPackagesByMonthReport = async (req, res) => {
+  try {
+    const { year, month, page = 1, limit = 10 } = req.query;
+
+    if (!year || !month) {
+      return res.status(400).json({
+        message: "Year and month are required",
+      });
+    }
+
+    const parsedYear = parseInt(year);
+    const parsedMonth = parseInt(month);
+    const parsedPage = parseInt(page);
+    const parsedLimit = parseInt(limit);
+
+    if (parsedMonth < 1 || parsedMonth > 12) {
+      return res.status(400).json({
+        message: "Month must be between 1 and 12",
+      });
+    }
+
+    const skip = (parsedPage - 1) * parsedLimit;
+
+    // 📅 Monthly Range
+    const monthStart = new Date(parsedYear, parsedMonth - 1, 1);
+    const monthEnd = new Date(parsedYear, parsedMonth, 1);
+
+    const monthlyMatch = {
+      travelStartDate: { $gte: monthStart, $lt: monthEnd },
+    };
+
+    const [data, totalItems] = await Promise.all([
+      Package.find(monthlyMatch)
+        .select(
+          "salesPerson destination packageAmount travelStartDate tac guestId userId"
+        )
+        .populate({
+          path: "userId",
+          select: "name",
+        })
+        .sort({ travelStartDate: -1 })
+        .skip(skip)
+        .limit(parsedLimit)
+        .lean(),
+
+      Package.countDocuments(monthlyMatch),
+    ]);
+
+    // ✅ Attach user.name as guestName
+    const formattedData = data.map((item) => ({
+      _id: item._id,
+      guestId: item.guestId,
+      guestName: item.userId?.name || null,
+      salesPerson: item.salesPerson,
+      destination: item.destination,
+      packageAmount: item.packageAmount,
+      travelStartDate: item.travelStartDate,
+      tac: item.tac,
+    }));
+
+    return res.status(200).json({
+      data: formattedData,
+      totalItems,
+      currentPage: parsedPage,
+      limit: parsedLimit,
+      totalPages: Math.ceil(totalItems / parsedLimit),
+    });
+  } catch (error) {
+    console.error("Monthly report error:", error);
+    return res.status(500).json({
+      message: "Server Error",
+      error: error.message,
+    });
+  }
+};
+
+export const getPackagesSummaryReport = async (req, res) => {
+  try {
+    const { year } = req.query;
+
+    if (!year) {
+      return res.status(400).json({
+        message: "Year is required",
+      });
+    }
+
+    const parsedYear = parseInt(year);
+
+    // 📅 Year Range
+    const yearStart = new Date(parsedYear, 0, 1);
+    const yearEnd = new Date(parsedYear + 1, 0, 1);
+
+    const yearlyMatch = {
+      travelStartDate: { $gte: yearStart, $lt: yearEnd },
+    };
+
+    const [monthlyAgg, yearlyAgg, yearlyCustomers] = await Promise.all([
+      // ✅ Monthly (Jan–Dec)
+      Package.aggregate([
+        { $match: yearlyMatch },
+        {
+          $group: {
+            _id: { $month: "$travelStartDate" },
+            totalTac: { $sum: "$tac" },
+            totalTrips: { $sum: 1 },
+            customers: { $addToSet: "$userId" },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            month: "$_id",
+            totalTac: 1,
+            totalTrips: 1,
+            totalCustomers: { $size: "$customers" },
+          },
+        },
+      ]),
+
+      // ✅ Yearly totals
+      Package.aggregate([
+        { $match: yearlyMatch },
+        {
+          $group: {
+            _id: null,
+            totalTacOfTheYear: { $sum: "$tac" },
+            totalTripsSumOfTheYear: { $sum: 1 },
+          },
+        },
+      ]),
+
+      // ✅ Yearly unique customers
+      Package.distinct("userId", yearlyMatch),
+    ]);
+
+    // ✅ Ensure all 12 months exist (even if no data)
+    const fullYearMonths = Array.from({ length: 12 }, (_, i) => {
+      const found = monthlyAgg.find((m) => m.month === i + 1);
+      return (
+        found || {
+          month: i + 1,
+          totalTac: 0,
+          totalTrips: 0,
+          totalCustomers: 0,
+        }
+      );
+    });
+
+    const yearly = {
+      totalTacOfTheYear:
+        yearlyAgg.length > 0 ? yearlyAgg[0].totalTacOfTheYear : 0,
+      totalTripsSumOfTheYear:
+        yearlyAgg.length > 0 ? yearlyAgg[0].totalTripsSumOfTheYear : 0,
+      totalCustomersOftheYear: yearlyCustomers.length,
+    };
+
+    return res.status(200).json({
+      monthly: fullYearMonths,
+      yearly,
+    });
+  } catch (error) {
+    console.error("Summary report error:", error);
+    return res.status(500).json({
+      message: "Server Error",
+      error: error.message,
+    });
+  }
+};
+
+export const getDashboardSummary = async (req, res) => {
+  try {
+    const [revenueResult, totalCustomers] = await Promise.all([
+      // 🔥 Total Revenue (sum of tac)
+      Package.aggregate([
+        {
+          $group: {
+            _id: null,
+            totalRevenue: { $sum: "$tac" },
+          },
+        },
+      ]),
+
+      // 👥 Total Customers
+      User.countDocuments({ role: "customer" }),
+    ]);
+
+    const totalRevenue = revenueResult[0]?.totalRevenue || 0;
+
+    res.status(200).json({
+      success: true,
+      data: {
+        totalRevenue,
+        totalCustomers,
+      },
+    });
+  } catch (error) {
+    console.error("Dashboard summary error:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+export const getEmployeeSummaryReport = async (req, res) => {
+  try {
+    const result = await Package.aggregate([
+      {
+        $group: {
+          _id: {
+            $toUpper: {
+              $ifNull: [
+                {
+                  $cond: [{ $eq: ["$salesPerson", ""] }, null, "$salesPerson"],
+                },
+                "Unknown",
+              ],
+            },
+          },
+          totalTrips: { $sum: 1 },
+          totalSales: { $sum: { $ifNull: ["$packageAmount", 0] } },
+          totalTAC: { $sum: { $ifNull: ["$tac", 0] } },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          salesPerson: "$_id",
+          totalTrips: 1,
+          totalSales: 1,
+          totalTAC: 1,
+        },
+      },
+      { $sort: { totalSales: -1 } },
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      totalEmployees: result.length,
+      data: result,
+    });
+  } catch (error) {
+    console.error("Employee summary report error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
+  }
+};
+
+export const getEmployeeDetailedReport = async (req, res) => {
+  try {
+    const { salesPerson, month, year, page = 1, limit = 10 } = req.query;
+
+    if (!salesPerson) {
+      return res.status(400).json({
+        success: false,
+        message: "salesPerson is required",
+      });
+    }
+
+    const skip = (Number(page) - 1) * Number(limit);
+
+    // Base match (case insensitive)
+    let matchStage = {
+      $expr: {
+        $eq: [{ $toUpper: "$salesPerson" }, salesPerson.toUpperCase()],
+      },
+    };
+
+    let isMonthly = false;
+
+    // ✅ Monthly filter
+    if (month && year) {
+      isMonthly = true;
+
+      const startDate = new Date(year, month - 1, 1);
+      const endDate = new Date(year, month, 1);
+
+      matchStage.travelStartDate = {
+        $gte: startDate,
+        $lt: endDate,
+      };
+    }
+
+    // ✅ Year filter
+    else if (year) {
+      const startDate = new Date(year, 0, 1);
+      const endDate = new Date(Number(year) + 1, 0, 1);
+
+      matchStage.travelStartDate = {
+        $gte: startDate,
+        $lt: endDate,
+      };
+    }
+
+    // 🔹 DATA WITH USER LOOKUP
+    const data = await Package.aggregate([
+      { $match: matchStage },
+
+      {
+        $lookup: {
+          from: "users",
+          localField: "userId",
+          foreignField: "_id",
+          as: "guestUser",
+        },
+      },
+      {
+        $unwind: {
+          path: "$guestUser",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+
+      {
+        $project: {
+          _id: 0,
+          travelStartDate: 1,
+          guestId: 1,
+          guestName: "$guestUser.name",
+          destination: 1,
+          packageAmount: { $ifNull: ["$packageAmount", 0] },
+          tac: { $ifNull: ["$tac", 0] },
+          salesPerson: {
+            $toUpper: { $ifNull: ["$salesPerson", "UNKNOWN"] },
+          },
+        },
+      },
+
+      { $sort: { travelStartDate: -1 } },
+      { $skip: skip },
+      { $limit: Number(limit) },
+    ]);
+
+    // 🔹 TOTAL CALCULATION
+    const totalsData = await Package.aggregate([
+      { $match: matchStage },
+      {
+        $group: {
+          _id: null,
+          totalTrips: { $sum: 1 },
+          totalSales: { $sum: { $ifNull: ["$packageAmount", 0] } },
+          totalTAC: { $sum: { $ifNull: ["$tac", 0] } },
+        },
+      },
+    ]);
+
+    const totals = totalsData[0] || {
+      totalTrips: 0,
+      totalSales: 0,
+      totalTAC: 0,
+    };
+
+    return res.status(200).json({
+      success: true,
+
+      filter: {
+        salesPerson: salesPerson.toUpperCase(),
+        month: month || null,
+        year: year || null,
+      },
+
+      summary: isMonthly
+        ? {
+          monthlyTrips: totals.totalTrips,
+          monthlyPackageAmount: totals.totalSales,
+          monthlyTAC: totals.totalTAC,
+        }
+        : {
+          totalTrips: totals.totalTrips,
+          totalPackageAmount: totals.totalSales,
+          totalTAC: totals.totalTAC,
+        },
+
+      pagination: {
+        page: Number(page),
+        limit: Number(limit),
+        returned: data.length,
+      },
+
+      data,
+    });
+  } catch (error) {
+    console.error("Monthly details error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
+  }
+};
+
+
+
+
