@@ -120,8 +120,9 @@ export const signUp = async (req, res) => {
     if (existingUser) {
       return res.status(400).json({
         success: false,
-        message: `User with this ${existingUser.email === email ? "email" : "phone"
-          } already registered.`,
+        message: `User with this ${
+          existingUser.email === email ? "email" : "phone"
+        } already registered.`,
       });
     }
 
@@ -648,9 +649,9 @@ export const getUserOffer = async (req, res) => {
         data: {
           user: user
             ? {
-              name: user.name,
-              card_number: user.card_number,
-            }
+                name: user.name,
+                card_number: user.card_number,
+              }
             : {},
           offer: {
             userId,
@@ -1740,11 +1741,13 @@ export const generatePackageInvoice = async (req, res) => {
       { label: "Booking Date", value: pkg.createdAt?.toDateString() },
       { label: "Arrival", value: pkg.travelStartDate?.toDateString() },
       { label: "Departure", value: pkg.travelEndDate?.toDateString() },
-      { label: "Balance Cutoff date", value: pkg.balanceCutoffDate?.toDateString() || "-" },
+      {
+        label: "Balance Cutoff date",
+        value: pkg.balanceCutoffDate?.toDateString() || "-",
+      },
     ]);
 
     y += Math.max(h1, h2) + 30; // Increased spacing to prevent overlap
-
 
     // ───────────────── ADDRESS ─────────────────
     const addressText = user?.address || "-";
@@ -1799,7 +1802,7 @@ export const generatePackageInvoice = async (req, res) => {
       ["Rooms", pkg.numberOfRooms],
       ["Transport", pkg.transpotation],
       ["Meals", pkg.meals],
-      ["Salesperson", pkg.salesPerson],
+      ["Salesperson", pkg.salesPerson?.toUpperCase() || "-"],
     ];
 
     rows.forEach(([l, v]) => {
@@ -2149,11 +2152,13 @@ export const generatePackageInvoiceMail = async (packageId) => {
       { label: "Booking Date", value: pkg.createdAt?.toDateString() },
       { label: "Arrival", value: pkg.travelStartDate?.toDateString() },
       { label: "Departure", value: pkg.travelEndDate?.toDateString() },
-      { label: "Balance Cutoff date", value: pkg.balanceCutoffDate?.toDateString() || "-" },
+      {
+        label: "Balance Cutoff date",
+        value: pkg.balanceCutoffDate?.toDateString() || "-",
+      },
     ]);
 
     y += Math.max(h1, h2) + 30; // Increased spacing to prevent overlap
-
 
     // ───────────────── ADDRESS ─────────────────
     const addressText = user?.address || "-";
@@ -2208,7 +2213,7 @@ export const generatePackageInvoiceMail = async (packageId) => {
       ["Rooms", pkg.numberOfRooms],
       ["Transport", pkg.transpotation],
       ["Meals", pkg.meals],
-      ["Salesperson", pkg.salesPerson],
+      ["Salesperson", pkg.salesPerson?.toUpperCase() || "-"],
     ];
 
     rows.forEach(([l, v]) => {
@@ -2495,16 +2500,16 @@ export const getUpcomingPackages = async (req, res) => {
       // 4️⃣ search
       ...(search
         ? [
-          {
-            $match: {
-              $or: [
-                { destination: { $regex: search, $options: "i" } },
-                { salesPerson: { $regex: search, $options: "i" } },
-                { "user.name": { $regex: search, $options: "i" } },
-              ],
+            {
+              $match: {
+                $or: [
+                  { destination: { $regex: search, $options: "i" } },
+                  { salesPerson: { $regex: search, $options: "i" } },
+                  { "user.name": { $regex: search, $options: "i" } },
+                ],
+              },
             },
-          },
-        ]
+          ]
         : []),
 
       // 5️⃣ sort nearest date
@@ -2543,16 +2548,16 @@ export const getUpcomingPackages = async (req, res) => {
       { $unwind: { path: "$user", preserveNullAndEmptyArrays: true } },
       ...(search
         ? [
-          {
-            $match: {
-              $or: [
-                { destination: { $regex: search, $options: "i" } },
-                { salesPerson: { $regex: search, $options: "i" } },
-                { "user.name": { $regex: search, $options: "i" } },
-              ],
+            {
+              $match: {
+                $or: [
+                  { destination: { $regex: search, $options: "i" } },
+                  { salesPerson: { $regex: search, $options: "i" } },
+                  { "user.name": { $regex: search, $options: "i" } },
+                ],
+              },
             },
-          },
-        ]
+          ]
         : []),
       { $count: "total" },
     ];
@@ -2934,15 +2939,15 @@ export const getEmployeeDetailedReport = async (req, res) => {
 
       summary: isMonthly
         ? {
-          monthlyTrips: totals.totalTrips,
-          monthlyPackageAmount: totals.totalSales,
-          monthlyTAC: totals.totalTAC,
-        }
+            monthlyTrips: totals.totalTrips,
+            monthlyPackageAmount: totals.totalSales,
+            monthlyTAC: totals.totalTAC,
+          }
         : {
-          totalTrips: totals.totalTrips,
-          totalPackageAmount: totals.totalSales,
-          totalTAC: totals.totalTAC,
-        },
+            totalTrips: totals.totalTrips,
+            totalPackageAmount: totals.totalSales,
+            totalTAC: totals.totalTAC,
+          },
 
       pagination: {
         page: Number(page),
@@ -2960,7 +2965,3 @@ export const getEmployeeDetailedReport = async (req, res) => {
     });
   }
 };
-
-
-
-
