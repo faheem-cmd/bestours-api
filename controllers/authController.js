@@ -834,6 +834,7 @@ export const createPackage = async (req, res) => {
       travelStartDate,
       travelEndDate,
       specialNote,
+      leadDate,
     } = req.body;
 
     // 🔹 Required field validation
@@ -877,6 +878,7 @@ export const createPackage = async (req, res) => {
       travelStartDate,
       travelEndDate,
       specialNote,
+      leadDate,
     });
 
     res.status(201).json({
@@ -2577,9 +2579,321 @@ export const getUpcomingPackages = async (req, res) => {
     res.status(500).json({ message: "Server Error" });
   }
 };
+// export const getPackagesByMonthReport = async (req, res) => {
+//   try {
+//     const { year, month, page = 1, limit = 10 } = req.query;
+
+//     if (!year || !month) {
+//       return res.status(400).json({
+//         message: "Year and month are required",
+//       });
+//     }
+
+//     const parsedYear = parseInt(year);
+//     const parsedMonth = parseInt(month);
+//     const parsedPage = parseInt(page);
+//     const parsedLimit = parseInt(limit);
+
+//     if (parsedMonth < 1 || parsedMonth > 12) {
+//       return res.status(400).json({
+//         message: "Month must be between 1 and 12",
+//       });
+//     }
+
+//     const skip = (parsedPage - 1) * parsedLimit;
+
+//     // 📅 Monthly Range
+//     const monthStart = new Date(parsedYear, parsedMonth - 1, 1);
+//     const monthEnd = new Date(parsedYear, parsedMonth, 1);
+
+//     const monthlyMatch = {
+//       travelStartDate: { $gte: monthStart, $lt: monthEnd },
+//     };
+
+//     const [data, totalItems] = await Promise.all([
+//       Package.find(monthlyMatch)
+//         .select(
+//           "salesPerson destination packageAmount travelStartDate tac guestId userId"
+//         )
+//         .populate({
+//           path: "userId",
+//           select: "name",
+//         })
+//         .sort({ travelStartDate: -1 })
+//         .skip(skip)
+//         .limit(parsedLimit)
+//         .lean(),
+
+//       Package.countDocuments(monthlyMatch),
+//     ]);
+
+//     // ✅ Attach user.name as guestName
+//     const formattedData = data.map((item) => ({
+//       _id: item._id,
+//       guestId: item.guestId,
+//       guestName: item.userId?.name || null,
+//       salesPerson: item.salesPerson,
+//       destination: item.destination,
+//       packageAmount: item.packageAmount,
+//       travelStartDate: item.travelStartDate,
+//       tac: item.tac,
+//     }));
+
+//     return res.status(200).json({
+//       data: formattedData,
+//       totalItems,
+//       currentPage: parsedPage,
+//       limit: parsedLimit,
+//       totalPages: Math.ceil(totalItems / parsedLimit),
+//     });
+//   } catch (error) {
+//     console.error("Monthly report error:", error);
+//     return res.status(500).json({
+//       message: "Server Error",
+//       error: error.message,
+//     });
+//   }
+// };
+
+// export const getPackagesByMonthReport = async (req, res) => {
+//   try {
+//     const { year, month, type, page = 1, limit = 10 } = req.query;
+
+//     if (!year || !month) {
+//       return res.status(400).json({
+//         message: "Year and month are required",
+//       });
+//     }
+
+//     const parsedYear = parseInt(year);
+//     const parsedMonth = parseInt(month);
+//     const parsedPage = parseInt(page);
+//     const parsedLimit = parseInt(limit);
+
+//     if (parsedMonth < 1 || parsedMonth > 12) {
+//       return res.status(400).json({
+//         message: "Month must be between 1 and 12",
+//       });
+//     }
+
+//     const skip = (parsedPage - 1) * parsedLimit;
+
+//     // ✅ Decide which date field to use
+//     // type=lead   => createdAt
+//     // type=travel => travelStartDate
+//     const dateField = type === "lead" ? "createdAt" : "travelStartDate";
+
+//     // 📅 Monthly Range
+//     const monthStart = new Date(parsedYear, parsedMonth - 1, 1);
+
+//     const monthEnd = new Date(parsedYear, parsedMonth, 1);
+
+//     // ✅ Dynamic filter
+//     const monthlyMatch = {
+//       [dateField]: {
+//         $gte: monthStart,
+//         $lt: monthEnd,
+//       },
+//     };
+
+//     const [data, totalItems] = await Promise.all([
+//       Package.find(monthlyMatch)
+//         .select(
+//           `
+//           salesPerson
+//           destination
+//           packageAmount
+//           travelStartDate
+//           createdAt
+//           tac
+//           guestId
+//           userId
+//           leadDate
+//         `
+//         )
+//         .populate({
+//           path: "userId",
+//           select: "name",
+//         })
+//         .sort({
+//           [dateField]: -1,
+//         })
+//         .skip(skip)
+//         .limit(parsedLimit)
+//         .lean(),
+
+//       Package.countDocuments(monthlyMatch),
+//     ]);
+
+//     // ✅ Format response
+//     const formattedData = data.map((item) => ({
+//       _id: item._id,
+//       guestId: item.guestId,
+//       guestName: item.userId?.name || null,
+//       salesPerson: item.salesPerson,
+//       destination: item.destination,
+//       packageAmount: item.packageAmount,
+
+//       // ✅ Travel Date
+//       travelStartDate: item.travelStartDate,
+
+//       // ✅ Lead Date
+//       leadDate: item.leadDate || item.createdAt,
+
+//       tac: item.tac,
+//     }));
+
+//     return res.status(200).json({
+//       reportType: type || "travel",
+//       dateFieldUsed: dateField,
+
+//       data: formattedData,
+
+//       totalItems,
+//       currentPage: parsedPage,
+//       limit: parsedLimit,
+//       totalPages: Math.ceil(totalItems / parsedLimit),
+//     });
+//   } catch (error) {
+//     console.error("Monthly report error:", error);
+
+//     return res.status(500).json({
+//       message: "Server Error",
+//       error: error.message,
+//     });
+//   }
+// };
+
+// export const getPackagesSummaryReport = async (req, res) => {
+//   try {
+//     const { year, type } = req.query;
+
+//     if (!year) {
+//       return res.status(400).json({
+//         message: "Year is required",
+//       });
+//     }
+
+//     const parsedYear = parseInt(year);
+
+//     // ✅ Decide which date field to use
+//     // type=lead   => createdAt
+//     // type=travel => travelStartDate
+//     const dateField = type === "lead" ? "createdAt" : "travelStartDate";
+
+//     // 📅 Year Range
+//     const yearStart = new Date(parsedYear, 0, 1);
+//     const yearEnd = new Date(parsedYear + 1, 0, 1);
+
+//     // ✅ Dynamic filter
+//     const yearlyMatch = {
+//       [dateField]: {
+//         $gte: yearStart,
+//         $lt: yearEnd,
+//       },
+//     };
+
+//     const [monthlyAgg, yearlyAgg, yearlyCustomers] = await Promise.all([
+//       // ✅ Monthly (Jan–Dec)
+//       Package.aggregate([
+//         {
+//           $match: yearlyMatch,
+//         },
+//         {
+//           $group: {
+//             _id: {
+//               $month: `$${dateField}`,
+//             },
+//             totalTac: { $sum: "$tac" },
+//             totalTrips: { $sum: 1 },
+//             customers: { $addToSet: "$userId" },
+//           },
+//         },
+//         {
+//           $project: {
+//             _id: 0,
+//             month: "$_id",
+//             totalTac: 1,
+//             totalTrips: 1,
+//             totalCustomers: {
+//               $size: "$customers",
+//             },
+//           },
+//         },
+//         {
+//           $sort: {
+//             month: 1,
+//           },
+//         },
+//       ]),
+
+//       // ✅ Yearly totals
+//       Package.aggregate([
+//         {
+//           $match: yearlyMatch,
+//         },
+//         {
+//           $group: {
+//             _id: null,
+//             totalTacOfTheYear: {
+//               $sum: "$tac",
+//             },
+//             totalTripsSumOfTheYear: {
+//               $sum: 1,
+//             },
+//           },
+//         },
+//       ]),
+
+//       // ✅ Yearly unique customers
+//       Package.distinct("userId", yearlyMatch),
+//     ]);
+
+//     // ✅ Ensure all 12 months exist
+//     const fullYearMonths = Array.from({ length: 12 }, (_, i) => {
+//       const found = monthlyAgg.find((m) => m.month === i + 1);
+
+//       return (
+//         found || {
+//           month: i + 1,
+//           totalTac: 0,
+//           totalTrips: 0,
+//           totalCustomers: 0,
+//         }
+//       );
+//     });
+
+//     const yearly = {
+//       totalTacOfTheYear:
+//         yearlyAgg.length > 0 ? yearlyAgg[0].totalTacOfTheYear : 0,
+
+//       totalTripsSumOfTheYear:
+//         yearlyAgg.length > 0 ? yearlyAgg[0].totalTripsSumOfTheYear : 0,
+
+//       totalCustomersOftheYear: yearlyCustomers.length,
+
+//       // ✅ Added response field
+//       reportType: type || "travel",
+//       dateFieldUsed: dateField,
+//     };
+
+//     return res.status(200).json({
+//       monthly: fullYearMonths,
+//       yearly,
+//     });
+//   } catch (error) {
+//     console.error("Summary report error:", error);
+
+//     return res.status(500).json({
+//       message: "Server Error",
+//       error: error.message,
+//     });
+//   }
+// };
+
 export const getPackagesByMonthReport = async (req, res) => {
   try {
-    const { year, month, page = 1, limit = 10 } = req.query;
+    const { year, month, type, page = 1, limit = 10 } = req.query;
 
     if (!year || !month) {
       return res.status(400).json({
@@ -2600,24 +2914,76 @@ export const getPackagesByMonthReport = async (req, res) => {
 
     const skip = (parsedPage - 1) * parsedLimit;
 
-    // 📅 Monthly Range
+    // Monthly Range
     const monthStart = new Date(parsedYear, parsedMonth - 1, 1);
     const monthEnd = new Date(parsedYear, parsedMonth, 1);
 
-    const monthlyMatch = {
-      travelStartDate: { $gte: monthStart, $lt: monthEnd },
-    };
+    let monthlyMatch = {};
+    let sortField = "travelStartDate";
+    let dateFieldUsed = "travelStartDate";
+
+    if (type === "lead") {
+      sortField = "leadDate";
+      dateFieldUsed = "leadDate (fallback: createdAt)";
+
+      // Use leadDate if available, otherwise createdAt
+      monthlyMatch = {
+        $or: [
+          {
+            leadDate: {
+              $ne: null,
+              $gte: monthStart,
+              $lt: monthEnd,
+            },
+          },
+          {
+            $and: [
+              {
+                $or: [{ leadDate: null }, { leadDate: { $exists: false } }],
+              },
+              {
+                createdAt: {
+                  $gte: monthStart,
+                  $lt: monthEnd,
+                },
+              },
+            ],
+          },
+        ],
+      };
+    } else {
+      // Travel report
+      monthlyMatch = {
+        travelStartDate: {
+          $gte: monthStart,
+          $lt: monthEnd,
+        },
+      };
+    }
 
     const [data, totalItems] = await Promise.all([
       Package.find(monthlyMatch)
         .select(
-          "salesPerson destination packageAmount travelStartDate tac guestId userId"
+          `
+          salesPerson
+          destination
+          packageAmount
+          travelStartDate
+          createdAt
+          tac
+          guestId
+          userId
+          leadDate
+        `
         )
         .populate({
           path: "userId",
           select: "name",
         })
-        .sort({ travelStartDate: -1 })
+        // .sort({
+        //   [sortField]: -1,
+        // })
+        .sort({ createdAt: -1 })
         .skip(skip)
         .limit(parsedLimit)
         .lean(),
@@ -2625,7 +2991,6 @@ export const getPackagesByMonthReport = async (req, res) => {
       Package.countDocuments(monthlyMatch),
     ]);
 
-    // ✅ Attach user.name as guestName
     const formattedData = data.map((item) => ({
       _id: item._id,
       guestId: item.guestId,
@@ -2633,12 +2998,22 @@ export const getPackagesByMonthReport = async (req, res) => {
       salesPerson: item.salesPerson,
       destination: item.destination,
       packageAmount: item.packageAmount,
+
+      // Travel Date
       travelStartDate: item.travelStartDate,
+
+      // Lead Date (fallback to createdAt)
+      leadDate: item.leadDate || item.createdAt,
+
       tac: item.tac,
     }));
 
     return res.status(200).json({
+      reportType: type || "travel",
+      dateFieldUsed,
+
       data: formattedData,
+
       totalItems,
       currentPage: parsedPage,
       limit: parsedLimit,
@@ -2646,13 +3021,13 @@ export const getPackagesByMonthReport = async (req, res) => {
     });
   } catch (error) {
     console.error("Monthly report error:", error);
+
     return res.status(500).json({
       message: "Server Error",
       error: error.message,
     });
   }
 };
-
 export const getPackagesSummaryReport = async (req, res) => {
   try {
     const { year } = req.query;
@@ -2669,14 +3044,39 @@ export const getPackagesSummaryReport = async (req, res) => {
     const yearStart = new Date(parsedYear, 0, 1);
     const yearEnd = new Date(parsedYear + 1, 0, 1);
 
+    // ✅ Package filter
     const yearlyMatch = {
       travelStartDate: { $gte: yearStart, $lt: yearEnd },
     };
 
-    const [monthlyAgg, yearlyAgg, yearlyCustomers] = await Promise.all([
+    // ✅ Customer filter based on createdAt
+    const customerYearlyMatch = {
+      role: "customer",
+      createdAt: { $gte: yearStart, $lt: yearEnd },
+    };
+
+    const [monthlyAgg, yearlyAgg, totalCustomers] = await Promise.all([
       // ✅ Monthly (Jan–Dec)
       Package.aggregate([
         { $match: yearlyMatch },
+
+        {
+          $lookup: {
+            from: "users",
+            localField: "userId",
+            foreignField: "_id",
+            as: "user",
+          },
+        },
+
+        { $unwind: "$user" },
+
+        {
+          $match: {
+            "user.role": "customer",
+          },
+        },
+
         {
           $group: {
             _id: { $month: "$travelStartDate" },
@@ -2685,6 +3085,7 @@ export const getPackagesSummaryReport = async (req, res) => {
             customers: { $addToSet: "$userId" },
           },
         },
+
         {
           $project: {
             _id: 0,
@@ -2699,6 +3100,24 @@ export const getPackagesSummaryReport = async (req, res) => {
       // ✅ Yearly totals
       Package.aggregate([
         { $match: yearlyMatch },
+
+        {
+          $lookup: {
+            from: "users",
+            localField: "userId",
+            foreignField: "_id",
+            as: "user",
+          },
+        },
+
+        { $unwind: "$user" },
+
+        {
+          $match: {
+            "user.role": "customer",
+          },
+        },
+
         {
           $group: {
             _id: null,
@@ -2706,15 +3125,24 @@ export const getPackagesSummaryReport = async (req, res) => {
             totalTripsSumOfTheYear: { $sum: 1 },
           },
         },
+
+        {
+          $project: {
+            _id: 0,
+            totalTacOfTheYear: 1,
+            totalTripsSumOfTheYear: 1,
+          },
+        },
       ]),
 
-      // ✅ Yearly unique customers
-      Package.distinct("userId", yearlyMatch),
+      // ✅ Customers created in selected year
+      User.countDocuments(customerYearlyMatch),
     ]);
 
-    // ✅ Ensure all 12 months exist (even if no data)
+    // ✅ Ensure all 12 months exist
     const fullYearMonths = Array.from({ length: 12 }, (_, i) => {
       const found = monthlyAgg.find((m) => m.month === i + 1);
+
       return (
         found || {
           month: i + 1,
@@ -2728,9 +3156,12 @@ export const getPackagesSummaryReport = async (req, res) => {
     const yearly = {
       totalTacOfTheYear:
         yearlyAgg.length > 0 ? yearlyAgg[0].totalTacOfTheYear : 0,
+
       totalTripsSumOfTheYear:
         yearlyAgg.length > 0 ? yearlyAgg[0].totalTripsSumOfTheYear : 0,
-      totalCustomersOftheYear: yearlyCustomers.length,
+
+      // ✅ Customers registered in that year
+      totalCustomersOftheYear: totalCustomers,
     };
 
     return res.status(200).json({
@@ -2739,6 +3170,7 @@ export const getPackagesSummaryReport = async (req, res) => {
     });
   } catch (error) {
     console.error("Summary report error:", error);
+
     return res.status(500).json({
       message: "Server Error",
       error: error.message,
